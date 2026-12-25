@@ -70,6 +70,20 @@ dart test
 
 Run it after every change to the Loro version, the fork, or the Q7 handshake.
 
+### Q10 persistence spike
+Needs Rust, like Q1, and Dart 3.12 or later. Run from `spike/q10`:
+
+```
+dart pub get
+dart analyze
+dart build cli -t bin/worker.dart -o build
+dart test
+```
+
+All 63 tests must pass, which takes about two minutes. Without the build step, the 4 tests that kill the app are skipped, and that is not a pass. It has only been run on Windows.
+
+Run it after every change to the Loro version, the fork, or the Q5 model.
+
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
 

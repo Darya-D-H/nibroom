@@ -1,9 +1,9 @@
 # Q10: Persistence
 
-**Status:** Draft. The four choices at the end are decided. The spike comes next.
-**Builds on:** [ADR-002](../adr/ADR-002-board-identity-and-keys.md) (`boardId`, `K_b`), [ADR-003](../adr/ADR-003-host-migration.md) (every device keeps its own copy), [ADR-004](../adr/ADR-004-crdt.md) (Loro fork `v0.1.2`), [ADR-005](../adr/ADR-005-element-model.md) (hidden deletes, sizes). Becomes ADR-007.
+**Status:** Draft. The four choices are decided and the [spike](#l-spike-results) has run. It becomes ADR-007 in Turn 4.
+**Builds on:** [ADR-002](../adr/ADR-002-board-identity-and-keys.md) (`boardId`, `K_b`), [ADR-003](../adr/ADR-003-host-migration.md) (every device keeps its own copy), [ADR-004](../adr/ADR-004-crdt.md) (Loro fork `v0.1.2`), [ADR-005](../adr/ADR-005-element-model.md) (hidden deletes, sizes).
 
-**Labels:** *measured* means tried on one Windows desktop, with throwaway code or in the Q5 spike. *Calculated* means worked out from those numbers. Everything else is design, and the [spike](#k-spike-plan) has to prove it.
+**Labels:** *measured* means tried on one Windows desktop, in `spike/q10`, in the Q5 spike, or with earlier throwaway code. *Calculated* means worked out from those numbers. Everything else is design.
 
 ## Answers to your three questions
 
@@ -41,7 +41,7 @@ CREATE TABLE boards (
   board_key   BLOB NOT NULL,      -- K_b
   key_id      BLOB NOT NULL,
   opened_at   INTEGER NOT NULL,   -- for the board list only
-  opening     INTEGER NOT NULL DEFAULT 0,
+  opening     INTEGER NOT NULL DEFAULT 0, -- attempts that never finished
   last_seq    INTEGER NOT NULL DEFAULT 0  -- the newest update saved
 );
 
@@ -49,7 +49,7 @@ CREATE TABLE updates (
   board_id  BLOB NOT NULL REFERENCES boards ON DELETE CASCADE,
   seq       INTEGER NOT NULL,     -- 1, 2, 3, ... per board, no gaps
   part      INTEGER NOT NULL,
-  ops       TEXT NOT NULL,        -- which Loro edits are inside
+  ops       TEXT NOT NULL,        -- which Loro edits are inside: {peer: last number}
   data      BLOB NOT NULL,
   PRIMARY KEY (board_id, seq, part)
 );
@@ -64,10 +64,10 @@ CREATE TABLE snapshots (
 );
 ```
 
-`PRAGMA foreign_keys` must be switched on for every connection; SQLite ignores the rules otherwise. `PRAGMA user_version` holds the version of the schema.
+`PRAGMA foreign_keys` must be switched on for every connection; SQLite ignores the rules otherwise. `PRAGMA user_version` holds the version of the schema. **`sqflite` opens a database from a newer app without complaint, and resets its version** (measured). The app must pass `onDowngrade` and refuse.
 
 - **No row is larger than 512 KB.** Bigger data is split over several rows, written in one transaction. The makers of `sqflite` report a read limit of [about 1 MB per row](https://github.com/tekartik/sqflite/blob/master/sqflite/doc/handling_errors.md) on Android and iOS. A 10 MB snapshot would be written without an error and then couldn't be read.
-- **`seq` counts per board and is never used twice.** `last_seq` changes in the same transaction as the row. A counter based on the remaining rows could go back after compaction. A new edit would then get a number below `upto`, and be ignored on the next start.
+- **`last_seq` counts per board,** and changes in the same transaction as the row. Counting from the remaining rows would hide a missing newest row (tested).
 - **No `sessions` table.** A session is one hosting run (ADR-002), and nothing reads old ones. The v0.3 audit log can add its own table.
 - **No index for "which updates has a peer seen?"** Loro answers that from the open board. For a member missing 100 strokes, it takes 1 ms at 50,000 elements (measured). Tracking it per peer in SQL would repeat this work, and could be wrong.
 - **No `assets` table in v0.1.** Images come in v0.2, and adding a table then is easy. See [G](#g-images-v02).
@@ -120,31 +120,31 @@ Compacting writes a new snapshot and deletes the rows it replaces.
 
 - A fixed number of updates doesn't work. After 1,000 small moves it would rewrite 53 MB of a big board to tidy up 0.1 MB.
 - With a quarter, the app writes about 5 bytes per byte of edits at most (calculated).
-- **Not when closing:** phones may stop an app at any moment. Recent updates load quickly anyway. 50,000 elements load in 0.82 s, both as one snapshot and as a snapshot plus a quarter of updates (measured). Import the parts one after the other: Loro's `importBatch` took 1.52 s.
+- **Not when closing:** phones may stop an app at any moment. Recent updates load quickly anyway. One snapshot and a snapshot plus a quarter of updates load equally fast (measured). Import the parts one after the other: Loro's `importBatch` took 1.52 s.
 - **No "Compact" button.** It wouldn't make the board visibly smaller. "Save a copy" does.
 
 **One transaction does it all:**
 
 1. Insert the new snapshot. `upto` is the last update before the first gap.
-2. Delete all snapshots except the new one and the one before it.
+2. Delete all snapshots except the new one and **the one this board was loaded from, or last wrote**. That is not always the one before it: that one may be the damaged one we just skipped.
 3. Delete the updates that the **older** remaining snapshot contains.
 
 The updates since the older snapshot stay, so that one can also rebuild the complete board.
 
 | Measured | 10,000 elements | 50,000 elements |
 |---|---|---|
-| Export, on the drawing thread | 51 ms | 146 ms |
-| Write, in the background | 238 ms | 707 ms |
-| Database after several snapshots, with SQLite's own log | 43 MB | 214 MB |
+| Export, on the drawing thread | 44 ms | 221 ms |
+| Write, in the background | 222 ms | 2,490 ms |
+| Database after normal use, closed | 30 MB | 146 MB |
 
-The export happens during a pause, but 146 ms can be felt if someone starts drawing at that moment. The spike should measure phones as soon as there is a Flutter build.
+The export happens during a pause, but 221 ms can be felt if someone starts drawing at that moment. The spike should measure phones as soon as there is a Flutter build.
 
 ### Finding a gap
 
 Loro alone can't tell: it doesn't know what was in a row that is damaged or missing. So we keep our own account:
 
 - **`seq`** shows that a row is missing: the numbers since the last snapshot must run without a hole up to `boards.last_seq`.
-- **`ops`** says which edits a row holds, as Loro reported them when it was saved: peer id, first, and last number. It is stored apart from `data`, so it survives when `data` is damaged.
+- **`ops`** says which edits a row holds, for each peer id, the last number. The first isn't needed, because Loro never applies an edit after a gap. It is stored apart from `data`, so it survives when `data` is damaged.
 
 **A row is covered** when the open board's version includes all its `ops`. Compaction goes up to the last row before the first one that is missing or not covered. If that is no further than the last snapshot, it doesn't run.
 
@@ -154,13 +154,15 @@ This one check covers every case, because it asks the question that matters: is 
 |---|---|
 | Damaged row | Not covered. Compaction stops before it. A sync brings the edits, the row counts as covered, and compaction continues |
 | Later rows that depend on it | Loro holds them back, so they aren't covered either. The same sync releases them |
-| Missing row | A hole. Nobody knows what was in it. After a **complete sync with a member**, and if all later rows are covered, the app fills the hole with an empty row and continues |
+| Missing row | A hole. Nobody knows what was in it. Right after a **complete sync with a member**, and if all later rows are covered, compaction may pass it |
 | Edits that no member has | Stay uncovered, and compaction stays stopped. The rows are kept, in case a member who is offline has them. The board works and can be copied; it just grows |
 
 *Complete sync* means: both sides exchanged version vectors, and neither lacks anything the other has.
 
+**Saving** uses the same account: every write exports what is new since the last successful one. So a failed write is repeated by the next one, and edits that Loro holds back are saved once they fit.
+
 **Rejected:**
-- **A "sync complete" marker from the host, alone.** The host can't have an edit that never left this device. It would allow compaction exactly when our own edits are held back. We use it only to close a hole.
+- **A "sync complete" marker from the host, alone.** The host can't have an edit that never left this device. It would allow compaction exactly when our own edits are held back. We use it only to pass a hole.
 - **Confirmation from every member.** There is no member list, and one lost phone would block it forever.
 
 **A member who was away for months** sends their version vector and gets the difference, as always. The history is complete on every device.
@@ -204,11 +206,13 @@ The last row could become a safe v0.2 design, because no edit is lost. It needs 
 
 | | |
 |---|---|
-| Result | Half-deleted board: 10.7 MB becomes 5.1 MB, in 0.7 s (measured). One note moved 100,000 times: 1 MB becomes 0.5 KB trimmed (measured) |
+| Result | Half-deleted board: 10.7 MB becomes 5.3 MB, in 0.6 s (measured). One note moved 100,000 times: 1 MB becomes 0.5 KB trimmed (measured) |
 | Everyone must join again | New `boardId`, new `K_b`, so new approvals |
 | Edits of members who are offline | Stay in the old board, and don't reach the new one |
 | Undo and hidden elements | Gone in the copy |
 | The old board | Stays until someone deletes it. Nothing is lost by copying |
+
+**Copy the elements directly, not through JSON.** The first version used the JSON import, and one hostile value blocked the whole copy. That would have closed the only way to shrink a board.
 
 ## F. Limits
 
@@ -254,11 +258,11 @@ assets/<sha256>    from v0.2
 
 **A `.nibroom` file can come from anyone.** Checks, in this order; the first failure stops with a clear message:
 
-1. File at most 500 MB. Unpacked, `board.loro` at most 200 MB and `manifest.json` at most 64 KB, **counted while unpacking**, because sizes written in a zip can lie.
+1. File at most 500 MB. Unpacked, `board.loro` at most 200 MB and `manifest.json` at most 64 KB, **checked before unpacking**. Sizes written in a zip can lie, so unpacking must also stop at the stated size; `archive` does. Read only the zip's directory first: the simple `ZipDecoder` call already unpacks entries that are marked as links.
 2. Only the names above. Names in the zip are never used as paths.
 3. `format` is known. If it is newer: "Please update Nibroom".
 4. Import into a separate, empty document, then read every element once with the checks from ADR-005.
-5. If this device already has the `boardId`, ask: merge, or open as a separate copy.
+5. If this device already has the `boardId`, ask: merge, or open as a separate copy. If not, keep the `boardId` and make a new `K_b`. Joining the group later replaces it, after the host approves.
 6. Only now write to the database.
 
 Damaged file: refuse it completely and change nothing. There is no partial import.
@@ -267,8 +271,8 @@ Damaged file: refuse it completely and change nothing. There is no partial impor
 |---|---|
 | v0.1 file, v0.2 app | Opens. Missing fields use defaults |
 | v0.2 file, v0.1 app | Opens if `format` is still 1. Unknown elements are kept (ADR-005), but v0.1 ignores the image files, so exporting again from v0.1 leaves them out |
-| JSON | Always a new `boardId` and `K_b`. At most 200 MB and 100,000 elements. Every value is checked like an update from a stranger |
-| Database newer than the app | Refuse to start, and change nothing |
+| JSON | Always a new `boardId` and `K_b`. At most 200 MB and 100,000 elements. Every value is checked like an update from a stranger. At most 64 levels deep. One bad element refuses the file |
+| Database newer than the app | Refuse to start, and change nothing (needs `onDowngrade`, see A) |
 | Database older than the app | Copy the file with `VACUUM INTO`, then migrate in one transaction |
 
 ## I. Recovery
@@ -279,7 +283,7 @@ Loro detects damage by itself. Of 4,000 exports with one flipped bit, it refused
 
 **Opening a board:**
 
-1. Set `opening = 1` and commit.
+1. Add 1 to `opening` and commit.
 2. Load the newest snapshot. If Loro refuses it, start again with an empty document and the previous one.
 3. Import the updates after that snapshot's `upto`, one by one. **Skip a damaged one, keep its row, and continue.**
 4. After the first drawing, set `opening = 0`.
@@ -290,7 +294,7 @@ Loro detects damage by itself. Of 4,000 exports with one flipped bit, it refused
 | One update damaged | The board opens, and says that something is missing. Later edits that depend on it are held back. **Rule 2 applies: compaction stops there.** The next sync with a member who has the edits fills the gap |
 | A damaged own edit that nobody else has | Lost, with the later edits that depend on it. The message must say so |
 | Both snapshots damaged | `K_b` is still there, so the next sync brings the whole board |
-| `opening` is still 1 at the start | The last attempt probably crashed, and some crashes can't be caught (ADR-005). Don't open the board automatically. Offer the previous snapshot without later updates, as a separate copy |
+| `opening` isn't 0 at the start | The last attempt probably crashed, and some crashes can't be caught (ADR-005). Don't open the board automatically. Offer an earlier version as a separate copy: without the last 10 updates, then without the last 100, and so on, down to the older snapshot. The draft offered only the older snapshot, but a board under 1 MB has none |
 | The database can't be opened | Rename it, start a new one, and say so. Other members still have the boards, but `K_b` is lost, so joining needs approval again |
 
 **A new update that fails to import** is never saved or forwarded, and its connection is closed (ADR-004). Skipping is only for rows we saved ourselves.
@@ -322,6 +326,8 @@ Rule 1 also describes an attack. A hostile member can send two people different 
 
 ## K. Spike plan
 
+*This is the plan as written before the spike. [Section L](#l-spike-results) has the results.*
+
 A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses `sqflite_common_ffi`, which runs without Flutter. Its license and that of `archive` are fine ([ADR-001](../adr/ADR-001-stack.md#dependency-licenses)).
 
 | # | Test | Passes when |
@@ -350,6 +356,59 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 
 **It won't prove:** phones, a real power cut (killing a process doesn't lose what the system has already accepted), or a damaged disk.
 
+## L. Spike results
+
+63 tests in `spike/q10`, all pass: 59 on the store and files, and 4 that kill the app 50 times each. **No blocker. Two warnings.**
+
+| Your list | Result |
+|---|---|
+| **A. Saving:** 100 and 1,000 elements, snapshot, compact, reload; difference for an old member | PASS |
+| Large update split over rows; full disk; second app; newer database | PASS, after a fix for the newer database |
+| **B. Compaction:** a missing row, a damaged row, a missing newest row | PASS. Compaction holds before the gap and continues after a sync |
+| Held-back edits that no member has | PASS. They stay saved, and return when the missing edit turns up |
+| 200 random sessions on two devices, with lost saves | PASS, boards equal, every saved edit there |
+| **C. Peer id:** lost save, then a new edit | PASS with a new id. A second test proves that a reused id makes boards differ |
+| Undo after a restart | Undoes nothing from the session before. Documented limitation |
+| **D. Recovery:** newest snapshot damaged, cut short, or gone | PASS, complete board from the older one |
+| Both snapshots damaged | PASS after a sync with a member |
+| Bad update from a member; update with a missing part | PASS, not saved |
+| Crash while opening (simulated) | PASS, an earlier version opens as a copy |
+| **200 kills** while saving and compacting, 110 of them inside a compaction | PASS, about 50,000 saved strokes, none lost, database never damaged |
+| **E. `.nibroom`:** round trip, same `boardId`, merge, no `K_b` inside | PASS |
+| Hostile files: two zip bombs, outside paths, damaged, incomplete, newer | PASS, all refused; the bombs in under 0.2 s |
+| JSON: new `boardId`, same visible board; ten hostile files | PASS |
+| **F. "Save a copy":** new id, new key, no hidden elements, deleted text not in it | PASS, after a fix for hostile elements |
+| Half-deleted board of 10,000 | 10.7 MB becomes **5.3 MB** (expected about 5) |
+| **G. Limits** at 20, 40, and 80 KB | PASS. Each shows its message, edits from others are accepted until the last limit, nothing saved is lost |
+| **H. `asset` field** | PASS. Two elements with one hash count once |
+
+**The tests notice broken rules.** We broke five on purpose, and tests failed each time: reused peer id, compacting past a gap, numbers counted from the remaining rows, keeping a damaged snapshot instead of the good one, and deleting old rows before writing the snapshot.
+
+### Times (measured, compiled program, strokes of 100 points)
+
+| | 10,000 | 50,000 |
+|---|---|---|
+| Size with history | 10.7 MB | 53.9 MB |
+| Database file | 30 MB | 146 MB |
+| Load from the database | 0.26 s | **1.3 to 1.9 s** |
+| Then read every element | 0.26 s | 1.2 s |
+| Write one snapshot, in the background | 0.2 s | 2.5 s |
+| Check for gaps | 1 ms | 13 ms |
+| Export and read `.nibroom` | 0.4 s and 0.7 s | 1.8 s and 2.9 s |
+| `.nibroom` file | 9.5 MB | 47.3 MB |
+| Save a copy, half deleted | 0.6 s | 4.1 s, before the last change |
+
+### Warnings
+
+1. **50,000 elements take longer than 1 second to load.** Most of it is Loro reading the snapshot, not SQLite. The Q5 program, repeated the same day, was also about 1.5 times slower than before, so the computer was slower too. At 10,000, the design target, there is plenty of room.
+2. **Undo doesn't survive a restart.**
+
+### Not tested
+
+Phones, `sqflite` on Android and iOS (the spike used the desktop version), a real power cut, a damaged disk, a real crash inside the library while opening, and the real limits of 100 and 200 MB. The app's messages and the "Save a copy" button don't exist yet; the spike only checks the text.
+
+**One gap remains:** if an element with a hostile value is on a board, its JSON export may be refused when it is read again. `.nibroom` and "Save a copy" aren't affected.
+
 ## Decided on 2026-12-26
 
 1. **Clean up deleted elements in v0.2, not v0.1.** Until then, "Save a copy" is the only way to shrink a board.
@@ -360,6 +419,6 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 ## If accepted, Turn 4 changes
 
 - **Spec:** 2.4 (persistence), 3.6 (tables, limits, no trimming), 3.7 ("avoid unbounded update logs": compaction merges rows, but history grows).
-- **Skills:** `nibroom-crdt` (both rules, saving, compaction), `nibroom-security` (importing files), `nibroom-testing`, `verify`.
+- **Skills:** `nibroom-crdt` (saving and compaction; both rules are already in), `nibroom-security` (importing files), `nibroom-testing`, `verify`.
 - **ADR-006:** the hash check against boards that differ unnoticed.
 - **Q5 design:** "copy its visible content into a new board" becomes "Save a copy".

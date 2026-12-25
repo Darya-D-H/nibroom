@@ -33,6 +33,11 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - Known limitation: if two people erase the same letters at once and both undo, the letters come back twice.
 - Update only what changed on screen. Reading 10,000 elements takes about 0.2 s.
 
+**Saving (measured in the Q10 spike)**
+- **Always generate a fresh Loro peer id when a board opens. Never persist or reuse a peer id across opens.** Reuse after a lost save causes silent divergence: two boards become different, and both believe they're in sync.
+- **Never compact past a gap.** Loro holds back edits that depend on a missing one and leaves them out of its exports, so compacting would lose them. Compact only up to the last update before the first one that is missing, or whose edits the open board doesn't have. See `docs/design/Q10-persistence.md`, "Finding a gap".
+- Undo doesn't survive closing the app. Don't reuse a peer id to get it back.
+
 **Board data**
 - `.nibroom` stores CRDT state, not only JSON. Two copies with the same `boardId` must merge without duplicating elements.
 - A JSON import gets a new `boardId`. So does "Save a copy".

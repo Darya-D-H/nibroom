@@ -1,0 +1,19 @@
+name: q10_spike
+description: Throwaway proof of the Q10 persistence design. Not for release.
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  archive: ^4.8.0
+  loro_crdt:
+    git:
+      url: https://github.com/Darya-D-H/loro_crdt.git
+      ref: v0.1.2
+      path: packages/loro_crdt
+  q5_spike:
+    path: ../q5
+  q7_spike:
+    path: ../q7
+  sqflite_common_ffi: ^2.4.8
+dev_dependencies:
+  test: ^1.25.0
