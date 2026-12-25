@@ -199,6 +199,20 @@ implementation begins.
   not checked yet; check them before public launch.
 - `SECURITY.md` and public threat model document — required?
 
+### Q10 — Persistence design (input to ADR-005)
+- Schema: `board_id` vs `session_id` as primary key. Updates and snapshots
+  must survive host migration without splitting history.
+- Compaction policy: snapshot every N updates or on idle — what's N,
+  who owns it, what happens on host migration mid-compaction?
+- Migration: when a new host takes over, do they fetch the old host's
+  snapshot history, or start fresh from their local CRDT doc?
+- Asset storage: content-addressed by SHA-256 — where do hashes live,
+  how are assets garbage-collected?
+- Import/export: JSON import gets new `board_id` (Q7 rule); `.nibroom` keeps
+  `board_id` — how does the import path enforce this?
+- Encryption at rest: v0.2 passphrase — what does it encrypt, how does
+  it interact with `board_id`?
+
 ---
 
 ## Skill Catalog
