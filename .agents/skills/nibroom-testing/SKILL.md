@@ -22,8 +22,18 @@ description: How Nibroom is tested. Apply when writing or changing a test, a spi
 ### Attack proxy
 Put a WebSocket proxy between joiner and host that can alter, repeat, replace, or record frames. See `proxy` in `spike/q7/test/handshake_test.dart`.
 
-### Security test list
-Wrong PIN, PIN limit, replayed frame, altered frame (both directions), fake host with a copied `boardId`, wrong host signature in a QR join, low-order key share. All are in `spike/q7/test/`.
+### Mutation check
+For each security-critical protection, remove it in a throwaway copy and confirm that a test fails. If nothing fails, the protection is untested. A copy that doesn't compile proves nothing, so read the failure. In the Q7 spike, this covered the zero-share check, nonce counter, PIN limit, host confirmation, QR signature, and host approval.
+
+### The seven Q7 spike tests
+All are in `spike/q7/test/`.
+1. CPace matches the published vectors and refuses low-order shares
+2. The right PIN waits for approval; a wrong PIN is refused
+3. Ten wrong PINs pause PIN joining, even in parallel
+4. A member hosts after the first host dies; others rejoin without approval
+5. A fake host with a copied `boardId` gets none of the text
+6. A QR join with the wrong host signing key is refused
+7. An altered or replayed frame closes the connection
 
 ### Convergence property test (not written yet)
 Apply the same random edits to several documents in different orders, then check that the final states are identical. First needed for the CRDT spike.
@@ -32,7 +42,8 @@ Apply the same random edits to several documents in different orders, then check
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
 
 ## Decisions that affect this
-- ADR-001: Application stack. The CRDT choice depends on the convergence test at the Phase 0 gate.
+- ADR-001: Application stack. The CRDT choice depends on the convergence test at the Phase 0 gate. It also records the license of Dart's `test` package (development only).
+- ADR-002: Board identity and keys. The spike tests are its evidence.
 
 ## Open questions
 - Fault injection (`toxiproxy` or `tc netem`): set up with the first sync spike

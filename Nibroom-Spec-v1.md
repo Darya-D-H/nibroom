@@ -139,9 +139,9 @@ Y.Doc commit (elements map)
 
 **Session & discovery**
 - Start session (host) with a board title.
-- mDNS advertisement (`_nibroom._tcp.local`) with TXT records: session ID, title, host name, player count.
+- mDNS advertisement (`_nibroom._tcp.local`) with TXT records: `boardId`, `sessionId`, title, host name, player count.
 - Discover nearby sessions list with title, host, player count.
-- Join via discovery, QR code, or manual `IP:port`.
+- Join via discovery, QR code, or manual `IP:port`. The QR code holds the address, `sessionId`, a secret, and the host's public key.
 - 6-digit PIN + host approval gate.
 - Persistent "Visible on LAN" indicator with Stop button.
 - Encrypted channel (AES-GCM with session key derived via HKDF).
@@ -262,11 +262,11 @@ Y.Doc commit (elements map)
 ### 3.5 Security & Privacy
 
 - **Opt-in visibility** — never advertise unless the user starts a session.
-- **Host approval** — PIN alone is insufficient; every peer must be approved.
-- **Encrypted transport** — AES-GCM with session key; rekey on host restart.
-- **Join key exchange** — must resist offline PIN guessing by an attacker who has read the source: a PAKE (SPAKE2) or a strong key inside the QR code. No public release without it.
+- **Host approval** — PIN alone is insufficient; every new member must be approved. Members rejoin with the board key, without a second approval.
+- **Encrypted transport** — AES-GCM with new traffic keys per connection.
+- **Join key exchange** — must resist offline PIN guessing by an attacker who has read the source: CPace, a PAKE, for PIN, QR, and rejoining (ADR-002). No public release without it.
 - **No outbound internet calls** in MVP — verifiable by firewall test.
-- **Kick/block** — device fingerprint blocklist per session.
+- **Kick/block** — replace the board key, PIN, and QR code; remaining members get the new key. Members who were offline must be approved again.
 - **Passive discovery only** — no port scanning, no ARP sweeps.
 - **Data at rest** — plaintext by default; optional passphrase encryption in v0.2.
 - **Audit log** (v0.3) — join/leave/kick events, local only.
@@ -275,8 +275,9 @@ Y.Doc commit (elements map)
 
 - SQLite schema: `sessions`, `updates(session_id, seq, blob, ts)`, `snapshots(session_id, state_vector, blob)`, `assets(hash, path, mime)`.
 - Snapshot every N updates or on idle; replay tail on restart.
-- Export formats: PNG, SVG, JSON, `.nibroom` (zip of JSON + assets).
-- Import: `.nibroom`, JSON, PNG/SVG as image.
+- The board key lives in the app's private database, never in a `.nibroom` file (ADR-002).
+- Export formats: PNG, SVG, JSON, `.nibroom` (zip of `boardId`, CRDT state, and assets).
+- Import: `.nibroom`, JSON, PNG/SVG as image. A JSON import gets a new `boardId`; otherwise, merging would duplicate its elements.
 - Optional version history from update log (v0.3).
 
 ### 3.7 Performance & Scalability
@@ -315,7 +316,7 @@ Y.Doc commit (elements map)
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-crdt.md` (yjs_dart → yrs path), `ADR-003-transport.md` (WS → WebRTC mesh), `ADR-004-persistence.md` (SQLite update log + snapshot).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-crdt.md` (yjs_dart → yrs path), `ADR-004-transport.md` (WS → WebRTC mesh), `ADR-005-persistence.md` (SQLite update log + snapshot).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
 - **Protocol spec**: join handshake, state-vector exchange, awareness message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.

@@ -236,7 +236,8 @@ undo scope, snapshot policy.
 - The CRDT-interface rule: `yjs_dart` is behind an interface so it can be
   swapped for `yrs-dart` without touching call sites
 
-**First created in:** Turn 4 (after the CRDT ADR, ADR-002).
+**First created in:** Turn 4 (after ADR-002, for the `.nibroom` and sync rules). Expanded after
+the CRDT ADR, ADR-003.
 
 ### `nibroom-pen`
 **Purpose:** Stylet integration, palm rejection state machine, prediction
@@ -261,14 +262,14 @@ state-vector flow, host migration protocol.
 
 **Contains:**
 - mDNS TXT record schema (`_nibroom._tcp.local`, fields, port)
-- Join handshake: PIN → approval → key exchange → state-vector exchange
+- Join handshake: key exchange → approval (new members) → state-vector exchange
 - WebSocket message types (envelope format, message kinds, versioning)
 - Reconnect flow: state-vector diff, no full-state transfer after first connect
 - Discovery fallback (from Q4): manual IP:port, QR code, what the host shows
 - Host migration protocol (from Q3): election, state handoff, mid-stroke
   commit behavior
 
-**First created in:** Turn 4 (after ADR-003 transport, or after Q3/Q4 design).
+**First created in:** Turn 4 (after ADR-002). Expanded after ADR-004 transport and Q3/Q4.
 
 ### `nibroom-testing`
 **Purpose:** Convergence property tests, fault-injection harness, platform
@@ -293,14 +294,14 @@ smoke checklist.
 kick/block rules.
 
 **Contains:**
-- Session key derivation: HKDF from the session key established at pairing
-- The rule: every join requires host approval, PIN alone is insufficient
+- Traffic key derivation: HKDF from the CPace output (ADR-002)
+- The rule: every new member needs host approval, PIN alone is insufficient
 - The rule: no outbound internet calls in the core product — verifiable by
   firewall test
 - The rule: discovery is opt-in and passive; no port scanning, no ARP sweeps
-- Kick/block: device fingerprint blocklist per session
+- Kick/block: replace the board key, PIN, and QR code
 - The audit log (v0.3): join/leave/kick events, local only
-- Encrypted transport: AES-GCM, rekey on host restart
+- Encrypted transport: AES-GCM, new traffic keys per connection
 
 **First created in:** Turn 4 (after a security-related ADR) or Turn 6.
 

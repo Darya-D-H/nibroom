@@ -1,6 +1,6 @@
 # Q7: Board identity and key establishment
 
-**Status:** Draft. The maintainer accepted the approach on 2026-12-25: CPace, the PIN limitation, and any member can host. The spike passed the same day ([results](#spike-results)). It is final once an ADR records it (Turn 4).
+**Status:** Accepted. The decision is recorded in [ADR-002](../adr/ADR-002-board-identity-and-keys.md); this document has the details behind it. The spike passed ([results](#spike-results)).
 **Assumes:** the attacker has this document, the source, and a copy of all network traffic. See [threat-model.md](../threat-model.md).
 
 ## Answers
@@ -196,7 +196,7 @@ All seven tests pass on Windows with Dart 3.14.1. The code is in [`spike/q7`](..
 
 Not built: the 60-second timeouts and the cap of 5 people waiting. Not measured: phones, real Wi-Fi, and timing leaks.
 
-## Spec changes if this is accepted (for Turn 4)
+## Spec changes (applied with ADR-002)
 
 - Section 3.1: add `boardId` to the mDNS record. Say what the QR code holds: address, `sessionId`, secret, and host public key.
 - Section 3.5: name CPace instead of SPAKE2. Replace "rekey on host restart" with "new traffic keys on every connection". Replace the fingerprint blocklist with replacing `K_b`.

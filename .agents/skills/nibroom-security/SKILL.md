@@ -1,0 +1,59 @@
+---
+name: nibroom-security
+description: Security rules for joining, keys, encryption, and kicking. Apply when touching the handshake, key storage, approval, the PIN or QR code, or any network exposure.
+---
+
+# nibroom-security
+
+## When to use
+- Changing the join handshake, keys, encryption, approval, or kicking
+- Storing, exporting, or logging anything that could contain a key
+- Adding a network call or changing discovery
+
+## Rules
+
+**The sharpest rule: a failed `member` proof never syncs local work.** Otherwise, someone with an old `.nibroom` file could host it and collect newer edits. If the person then joins that board by PIN or QR, open it as a separate copy unless they choose to merge.
+
+**Identity**
+- `boardId`: public. Never treat it as proof of anything.
+- `K_b` (board key): held by approved members. Store it only in the app's private database, and send it only inside the encrypted channel to an approved member. Never put it in a `.nibroom` file, a log, or an error message.
+- `keyId`: public. It only says which `K_b` someone claims to hold.
+
+**Joining**
+- CPace only (CPACE-X25519-SHA512). Never derive a key from the PIN directly.
+- New members need the host's approval; the PIN alone is not enough. `member` mode doesn't ask again.
+- 10 wrong PIN confirmations pause PIN joining until the host makes a new PIN. Check the limit again as each guess arrives, with nothing asynchronous between checking and counting. Otherwise, parallel guesses get past it.
+- Show the QR code first. PIN-only joins can be intercepted by an active attacker who can see the PIN. `SECURITY.md` must keep saying so.
+
+**Encryption**
+- AES-256-GCM with new keys for every connection, one per direction. The nonce is a counter. A frame that fails to decrypt closes the connection.
+
+**Kicking**
+- Replace `K_b`, send it to the remaining connected members, and replace the PIN and QR code. Don't use a device-fingerprint blocklist: a modified client can report any fingerprint.
+
+**Network**
+- No outbound internet calls in the core product. Discovery is opt-in and passive: no port scans or ARP sweeps.
+
+**Release**
+- The custom cryptographic code (about 180 lines) needs an outside review before any release.
+
+## Patterns
+### CPace on the `cryptography` package
+`X25519().sharedSecretKey(keyPair:, remotePublicKey:)` accepts any 32-byte u-coordinate as the "public key", so it can multiply the password-derived base point. See `spike/q7/lib/cpace.dart`.
+
+What the package doesn't do for us:
+- Reject an all-zero shared point. We check it and abort.
+- Expose its field arithmetic. Elligator2 uses our own.
+
+## Anti-patterns
+- SPAKE2: needs curve point addition, which `cryptography` doesn't expose, and no Dart package was found for all five platforms.
+- `BigInt` or branches on secret values in cryptographic code: they leak timing.
+- Copying the spike into the app as is: it has no timeouts and no cap on pending approvals.
+
+## Decisions that affect this
+- ADR-002: Board identity and keys. See it for the risks and alternatives.
+
+## Open questions
+- Who does the outside review, and when
+- Passphrase or OS keystore protection for `K_b` at rest (v0.2)
+- Audit log of joins, leaves, and kicks, stored locally only (v0.3)
