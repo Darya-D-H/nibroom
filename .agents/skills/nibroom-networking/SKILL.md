@@ -32,12 +32,12 @@ description: Discovery, the join handshake, reconnecting, and host migration. Ap
 - Keep the TCP socket. Dart can't close a WebSocket while the queue feeds it, so destroy the socket after 1 second.
 - Disconnect a member whose socket takes no frame for 30 seconds.
 
-**Large operations must not block small edits.** When the host processes a large update, it must not delay other members' edits beyond the **0.2 s target**. Move large operations off the relay path, and don't let small edits wait behind a backlog. Measured in the Q4 spike without background work: up to 4.1 s while 40 MB were being added, 0.57 s just after, and 0.61 s while someone joined a 10.8 MB board. The target is a rule, not a result: nothing runs in the background yet.
+**Large operations must not block small edits.** When the host processes a large update, it must not delay other members' edits beyond the **0.2 s target**. Move large operations off the relay path, and don't let small edits wait behind a backlog. Measured in the Q4 spike without background work: up to 4.1 s while 40 MB were being added, 0.57 s just after, and 0.61 s while someone joined a 10.8 MB board. The target is a rule, not a result: nothing runs in the background yet. Background work may not be enough, because edits probably also wait behind the backlog. Phase 2: separate the causes, then try batching updates, sending small edits first, and slowing down large syncs.
 
 **Peer id**
 - There is one id: Loro's peer id. It is 62 bits of the SHA-256 of a random token, made each time a board opens and kept only in memory. JOIN carries both, and the host checks them.
 - The same token again means the same device reconnecting: replace its old connection. After reopening the board, the device has a new id.
-- Never save the token, and never derive the id from something permanent. That would break the rule about fresh ids in `nibroom-crdt`.
+- Never save the token, and never derive the id from something permanent. That would break the rule about fresh ids in `nibroom-crdt`, and let hosts track a device across boards. Remembering a device in a later version must be opt-in.
 
 **How many**
 - 16 people including the host, plus 5 waiting for approval: 21 people, and 20 connections at the host. Up to 32 unproven connections are counted separately. Check the limit again on approval.

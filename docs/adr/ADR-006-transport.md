@@ -67,6 +67,11 @@ There is **one id, Loro's peer id**. It names the author of an edit and identifi
 - **Reconnecting while the board stays open** uses the same id, and the new connection replaces the old one. After closing and reopening the board, the device has a new id, and the host sees a new connection.
 - New edits under the id of the host or another connected member get the sender disconnected.
 
+**No permanent device id.**
+- It would let a host recognize a device across separate boards, and so track it. For an app without internet, accounts, or cloud, that would be a step back in privacy.
+- Boards are isolated from each other. If v0.2 or later wants to remember a device, for example to approve it automatically, that must be opt-in.
+- Nothing in v0.1 needs it. Reconnecting to an open board works with the id in memory. A fresh id after reopening is also what prevents boards from differing silently (ADR-007).
+
 ### Comparing boards
 - Each member compares a hash of the board's content with **its host only**: after each sync, and after 2 quiet seconds, at most every 30 seconds.
 - **Transient:** the versions differ, so one side is only behind. Sync first. No alert.
@@ -122,7 +127,7 @@ There is **one id, Loro's peer id**. It names the author of an edit and identifi
 - A member who takes in or sends a lot of data is behind until it has arrived. Their own small edits wait too.
 
 **Risks**
-- **Large operations miss the 0.2 s target** (measured):
+- **The 0.2 s target for small edits is not met.** The worst case during a large load, 4.1 s, is about 20 times the target (measured):
 
   | While this happens | Another member's edit took up to |
   |---|---|
@@ -131,7 +136,9 @@ There is **one id, Loro's peer id**. It names the author of an edit and identifi
   | Someone joins a 10.8 MB board | 0.61 s |
   | Just after 40 MB have arrived | 0.57 s |
 
-  Two causes are possible, and we haven't separated them: the host is busy, or the edit waits behind the backlog. Background work fixes only the first.
+  Background work may not be enough. Two causes are likely, and we haven't separated them: the host is busy, or the edit waits behind the backlog. Background work fixes only the first.
+
+  **Phase 2 work:** separate the causes, then try batching updates, sending small edits before the backlog, and slowing down large syncs.
 - **Memory while editing:** the host used about 300 MB **more** than before after 1,000 edits of 40 KB, made on the host, 40 MB in total (measured). That is about 7.5 times the size of the edits (calculated). The ratio isn't fixed: runs ranged from 150 to 370 MB, and 80 MB of edits took 316 to 533 MB, or 4 to 7 times. The app's memory before the edits, about 20 MB, isn't included. The cause isn't known. What this means for the size limits is in ADR-007.
 - **A lying host isn't noticed** until someone else hosts. `SECURITY.md` says so.
 - **Edits under an offline member's id get in.** The host must accept them, because members pass on each other's old edits. The comparison reports it when the owner returns.
@@ -145,5 +152,6 @@ There is **one id, Loro's peer id**. It names the author of an edit and identifi
 - **A signed log that proves what each member was sent:** needs member keys that people check in person. Not before v0.3.
 - **256 KB frames:** encrypting one blocks the app for about 17 ms (measured). Rejected.
 - **Turning on the hotspot from the app:** impossible on iOS, and extra code and a permission on Android. Written steps work everywhere. Rejected.
+- **A permanent peer id per device:** lets hosts track a device across boards. Rejected as a default.
 - **A new peer id per connection:** a reconnecting device would look like a new one. Rejected.
 - **HTTP/2, QUIC, or our own protocol over TCP:** WebSocket is enough and already in the stack. Rejected.
