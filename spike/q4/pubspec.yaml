@@ -1,0 +1,18 @@
+name: q4_spike
+description: Throwaway proof of the Q4 transport and discovery design. Not for release.
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  cryptography: ^2.9.0
+  loro_crdt:
+    git:
+      url: https://github.com/Darya-D-H/loro_crdt.git
+      ref: v0.1.2
+      path: packages/loro_crdt
+  q5_spike:
+    path: ../q5
+  q7_spike:
+    path: ../q7
+dev_dependencies:
+  test: ^1.25.0

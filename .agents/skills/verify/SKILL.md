@@ -86,6 +86,20 @@ All 65 tests must pass, which takes about two minutes. Without the build step, t
 
 Run it after every change to the Loro version, the fork, or the Q5 model.
 
+### Q4 transport spike
+Needs Rust, like Q1. Run from `spike/q4`:
+
+```
+dart pub get --enforce-lockfile
+dart analyze
+dart build cli -t bin/node.dart -o build/node
+dart test -j1
+```
+
+All 60 tests must pass, which takes about three minutes. Build again after every change in `lib` or `bin`, or the tests use the old host program. `WITHOUT=<name>` removes one defense, and a test must then fail; the names are in `lib`. It has only been run on Windows.
+
+Run it after every change to the Loro version, the fork, the Q5 model, or the Q7 handshake.
+
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
 

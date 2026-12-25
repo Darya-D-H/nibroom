@@ -13,6 +13,13 @@ import 'cpace.dart';
 
 const _version = 'nibroom/1';
 const maxPinFailures = 10;
+
+/// Dart's defaults are compression on and practically no size limit.
+const maxFrame = 64 * 1024;
+const _noCompression = CompressionOptions.compressionOff;
+
+/// WITHOUT=<defense> removes one on purpose; the tests must notice.
+final without = Platform.environment['WITHOUT'];
 final _adJoiner = ascii.encode('joiner');
 final _adHost = ascii.encode('host');
 
@@ -97,19 +104,29 @@ class Channel {
   // The counter is never sent: both sides count, so a replayed, dropped or
   // reordered frame is decrypted with the wrong nonce and fails.
   static Uint8List _nonce(int counter) =>
-      Uint8List(12)..buffer.asByteData().setUint64(4, counter);
+      Uint8List(12)
+        ..buffer.asByteData().setUint64(4, without == 'counter' ? 0 : counter);
 
-  Future<void> send(Map<String, Object?> m) =>
-      _lastSend = _lastSend.then((_) async {
-        final box = await AesGcm.with256bits().encrypt(
-          utf8.encode(jsonEncode(m)),
-          secretKey: _sendKey,
-          nonce: _nonce(_sent++),
-        );
-        ws.add([...box.cipherText, ...box.mac.bytes]);
-      });
+  Future<void> send(Map<String, Object?> m) => _lastSend = _lastSend.then(
+    (_) async => ws.add(await seal(utf8.encode(jsonEncode(m)))),
+  );
 
-  Future<Map<String, dynamic>> read() async {
+  Future<Map<String, dynamic>> read() async =>
+      jsonDecode(utf8.decode(await readBytes())) as Map<String, dynamic>;
+
+  /// Encrypts the next frame. Frames must be sent in the order they are sealed.
+  Future<Uint8List> seal(List<int> plain) async {
+    final box = await AesGcm.with256bits().encrypt(
+      plain,
+      secretKey: _sendKey,
+      nonce: _nonce(_sent++),
+    );
+    return Uint8List(plain.length + 16)
+      ..setAll(0, box.cipherText)
+      ..setAll(plain.length, box.mac.bytes);
+  }
+
+  Future<List<int>> readBytes() async {
     if (!await _in.moveNext()) throw Refused('closed');
     final data = _in.current;
     if (data is! List<int> || data.length < 16) throw Refused('bad frame');
@@ -119,13 +136,11 @@ class Channel {
       nonce: _nonce(_received++),
       mac: Mac(data.sublist(split)),
     );
-    final List<int> plain;
     try {
-      plain = await AesGcm.with256bits().decrypt(box, secretKey: _receiveKey);
+      return await AesGcm.with256bits().decrypt(box, secretKey: _receiveKey);
     } on SecretBoxAuthenticationError {
       throw Refused('bad frame');
     }
-    return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
   }
 }
 
@@ -147,6 +162,9 @@ class Host {
 
   /// Takes over an admitted connection. Without it, the host only collects lines.
   final Future<void> Function(Channel channel, String name)? onMember;
+
+  /// Called with JOIN once the secret is proven. Returns a reason to refuse.
+  final String? Function(Channel channel, Map<String, dynamic> join)? onJoin;
   String pin;
   var _pinFailures = 0;
   var _nextRequest = 0;
@@ -161,6 +179,7 @@ class Host {
     required this.lines,
     required this.onEvent,
     this.onMember,
+    this.onJoin,
     List<int>? sessionId,
   }) : sessionId = sessionId ?? randomBytes(16);
 
@@ -175,11 +194,18 @@ class Host {
 
   Future<HttpServer> listen() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    server.transform(WebSocketTransformer()).listen(_serve);
+    server
+        .transform(
+          WebSocketTransformer(
+            compression: _noCompression,
+            maxPayloadLength: maxFrame,
+          ),
+        )
+        .listen(serve);
     return server;
   }
 
-  Future<void> _serve(WebSocket ws) async {
+  Future<void> serve(WebSocket ws) async {
     final channel = Channel(ws);
     try {
       final key = boardKey;
@@ -272,7 +298,12 @@ class Host {
     });
     await c.secure(isk, sid, joiner: false);
 
-    final name = (await c.read())['name'] as String;
+    final join = await c.read();
+    final name = join['name'] as String;
+    if (onJoin?.call(c, join) case final String reason) {
+      await c.send({'t': 'denied', 'reason': reason});
+      throw Refused(reason);
+    }
     if (mode != 'member') {
       final id = _nextRequest++;
       final answer = _requests[id] = Completer<bool>();
@@ -328,7 +359,10 @@ Future<Session> join(
   List<int>? boardId,
   List<int>? sessionId,
   SimplePublicKey? hostKey,
-  Set<String> lines = const {},
+  Set<String>? lines = const {}, // Null: the caller sends its own messages.
+  Map<String, Object?> extra = const {},
+  void Function(List<int> boardId)? onReady,
+  Future<WebSocket> Function(Uri uri, HttpClient client)? open,
   Duration? deadline,
 }) {
   if (mode == 'member' && boardId == null) throw ArgumentError('boardId');
@@ -337,7 +371,14 @@ Future<Session> join(
   final client = HttpClient();
   WebSocket? ws;
   final session = () async {
-    ws = await WebSocket.connect('$uri', customClient: client);
+    ws = open != null
+        ? await open(uri, client)
+        : await WebSocket.connect(
+            '$uri',
+            customClient: client,
+            compression: _noCompression,
+            maxPayloadLength: maxFrame,
+          );
     try {
       return await _join(
         ws!,
@@ -348,6 +389,8 @@ Future<Session> join(
         sessionId,
         hostKey,
         lines,
+        extra,
+        onReady,
       );
     } catch (_) {
       ws!.close().ignore();
@@ -361,7 +404,7 @@ Future<Session> join(
     onTimeout: () {
       client.close(force: true);
       ws?.close().ignore();
-      throw Refused('timeout');
+      throw Refused(ws == null ? 'timeout before connecting' : 'timeout');
     },
   );
 }
@@ -374,7 +417,9 @@ Future<Session> _join(
   List<int>? boardId,
   List<int>? sessionId,
   SimplePublicKey? hostKey,
-  Set<String> lines,
+  Set<String>? lines,
+  Map<String, Object?> extra,
+  void Function(List<int>)? onReady,
 ) async {
   final c = Channel(ws);
   final nonceJ = randomBytes(16);
@@ -389,6 +434,7 @@ Future<Session> _join(
   final ready = await c.readPlain('ready');
   final hostBoard = _bytes(ready, 'boardId', 16);
   final hostSession = _bytes(ready, 'sessionId', 16);
+  onReady?.call(hostBoard); // May throw: a known board needs member mode.
   if (boardId != null && !sameBytes(boardId, hostBoard))
     throw Refused('other board');
   if (sessionId != null && !sameBytes(sessionId, hostSession))
@@ -430,9 +476,11 @@ Future<Session> _join(
   }
   await c.secure(isk, sid, joiner: true);
 
-  await c.send({'t': 'join', 'name': name});
+  await c.send({'t': 'join', 'name': name, ...extra});
   final welcome = await c.read();
-  if (welcome['t'] != 'welcome') throw Refused('denied');
+  if (welcome['t'] != 'welcome') {
+    throw Refused('${welcome['reason'] ?? 'denied'}');
+  }
   final session = Session._(
     c,
     hostBoard,
@@ -440,6 +488,6 @@ Future<Session> _join(
     hostSession,
     {...(welcome['lines'] as List).cast<String>()},
   );
-  if (mode == 'member') await session.sendLines(lines);
+  if (mode == 'member' && lines != null) await session.sendLines(lines);
   return session;
 }
