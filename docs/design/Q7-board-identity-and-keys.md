@@ -1,6 +1,6 @@
 # Q7: Board identity and key establishment
 
-**Status:** Draft. The maintainer accepted the approach on 2026-12-25: CPace, the PIN limitation, and any member can host. It is final once the spike passes (Turn 3) and an ADR records it (Turn 4).
+**Status:** Draft. The maintainer accepted the approach on 2026-12-25: CPace, the PIN limitation, and any member can host. The spike passed the same day ([results](#spike-results)). It is final once an ADR records it (Turn 4).
 **Assumes:** the attacker has this document, the source, and a copy of all network traffic. See [threat-model.md](../threat-model.md).
 
 ## Answers
@@ -157,9 +157,9 @@ It must hold CRDT state, not only JSON. If two copies share a `boardId` but one 
 
 SPAKE2 ([RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)) is sound, but it adds curve points together, and the `cryptography` package has no public API for that. I found no maintained Dart SPAKE2 package for all five platforms. The closest, `spake2plus`, supports only Linux and macOS.
 
-CPace over X25519 needs only X25519 with a custom base point, SHA-512, HMAC, and one mapping function (Elligator2). `cryptography` already has everything except the mapping, so there is **no new dependency**. The draft includes test vectors for this exact suite.
+CPace over X25519 needs only X25519 with a custom base point, SHA-512, HMAC, and one mapping function (Elligator2). `cryptography` already has everything except the mapping, so the app gets **no new dependency**. The draft includes test vectors for this exact suite.
 
-**The cost:** we write about one page of cryptographic code ourselves. The draft requires the mapping to run in constant time, which Dart's `BigInt` does not. A `BigInt` version is fine for the spike but not for release. It needs a fixed-time version and an outside review first.
+**The cost:** we write about 180 lines of cryptographic code ourselves. The draft requires the mapping to run in constant time, so the spike uses fixed-size arithmetic with no branches on secrets instead of `BigInt`. Dart doesn't guarantee constant-time execution, so the code still needs an outside review before release.
 
 ## Alternatives considered
 
@@ -185,6 +185,16 @@ A Dart command-line program: no Flutter, no mDNS, no drawing, no storage. Two pr
 **Stop and use the fallback** if test 1 doesn't pass within two days, or if a fixed-time mapping looks impractical in Dart.
 
 **It won't prove:** speed on phones, behavior on real Wi-Fi, or that the cryptographic code is safe to release.
+
+## Spike results
+
+All seven tests pass on Windows with Dart 3.14.1. The code is in [`spike/q7`](../../spike/q7).
+
+- **CPace:** every value in Appendix B.1 for initiator/responder mode matches. One side's CPace math takes about 2 ms on a desktop.
+- **The tests notice missing defenses.** Removing any one of these made a test fail: the zero-share check, the nonce counter, the PIN limit at confirmation, the host's confirmation, the QR signature, or host approval.
+- **PIN limit:** the host must check the limit again when the guess arrives (step 5), with nothing asynchronous between checking and counting. Checking only at step 1 lets parallel guesses past the limit.
+
+Not built: the 60-second timeouts and the cap of 5 people waiting. Not measured: phones, real Wi-Fi, and timing leaks.
 
 ## Spec changes if this is accepted (for Turn 4)
 
