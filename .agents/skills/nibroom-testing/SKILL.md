@@ -23,7 +23,7 @@ description: How Nibroom is tested. Apply when writing or changing a test, a spi
 Put a WebSocket proxy between joiner and host that can alter, repeat, replace, or record frames. See `proxy` in `spike/q7/test/handshake_test.dart`.
 
 ### Mutation check
-For each security-critical protection, remove it in a throwaway copy and confirm that a test fails. If nothing fails, the protection is untested. A copy that doesn't compile proves nothing, so read the failure. In the Q7 spike, this covered the zero-share check, nonce counter, PIN limit, host confirmation, QR signature, and host approval.
+For each security-critical protection, remove it in a throwaway copy and confirm that a test fails. If nothing fails, the protection is untested. A copy that doesn't compile proves nothing, so read the failure. In the Q3 spike, this check exposed a loop test that passed with the protection removed. In the Q7 spike, this covered the zero-share check, nonce counter, PIN limit, host confirmation, QR signature, and host approval.
 
 ### The seven Q7 spike tests
 All are in `spike/q7/test/`.
@@ -43,7 +43,7 @@ All are in `spike/q3/test/`.
 4. A lying member can't push a settled host aside
 5. Three settled hosts stay linked, share lines, and don't loop
 6. Kicking while linked drops the link and keeps the new key inside
-7. The real host is found behind 500 fakes in under 30 seconds
+7. The real host is found behind 500 fakes in under 30 seconds (expect 10 to 16), and no fake receives any board data
 
 ### Fake network
 The `Network` class in the Q3 test stands in for mDNS. It can split devices into groups, and it keeps listing dead hosts, as mDNS caches do.
@@ -57,7 +57,8 @@ Apply the same random edits to several documents in different orders, then check
 
 ## Decisions that affect this
 - ADR-001: Application stack. The CRDT choice depends on the convergence test at the Phase 0 gate. It also records the license of Dart's `test` package (development only).
-- ADR-002: Board identity and keys. The spike tests are its evidence.
+- ADR-002: Board identity and keys. The Q7 tests are its evidence.
+- ADR-003: Host migration. The Q3 tests are its evidence.
 
 ## Open questions
 - Fault injection (`toxiproxy` or `tc netem`): set up with the first sync spike

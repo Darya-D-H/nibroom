@@ -30,6 +30,15 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 
 **Kicking**
 - Replace `K_b`, send it to the remaining connected members, and replace the PIN and QR code. Don't use a device-fingerprint blocklist: a modified client can report any fingerprint.
+- **Invariant: replacing `K_b` must complete before any new connection is admitted.** Close a connection whose handshake began under the old key, and never send it the new one. Otherwise, a kicked member can slip back in by reconnecting at the right moment.
+- If this host is linked to another host, kicking drops the link. The new `K_b` goes only to this host's own members.
+- Kicking does not immediately protect members who were offline during the kick. They still trust the old `K_b`, so they trust a board that the kicked person hosts until they meet a host with the new key. Revisit before kicking ships in v0.2.
+
+**Hosting**
+- **A settled host never gives way automatically, whatever the other side claims.** Otherwise, any member could take over a live board and kick the real host.
+- The way out of a rogue host is **Host with a new key** (designed, not built).
+- Fake advertisements must never receive board data. Test 7 in `spike/q3` checks this.
+- Fakes can only delay the search: about 31 seconds at worst per 1,000 silent fakes. For comparison, 30 members reconnecting at once to a real host each took up to 130 ms on a desktop.
 
 **Network**
 - No outbound internet calls in the core product. Discovery is opt-in and passive: no port scans or ARP sweeps.
@@ -52,6 +61,7 @@ What the package doesn't do for us:
 
 ## Decisions that affect this
 - ADR-002: Board identity and keys. See it for the risks and alternatives.
+- ADR-003: Host migration
 
 ## Open questions
 - Who does the outside review, and when

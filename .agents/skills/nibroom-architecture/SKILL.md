@@ -42,6 +42,7 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 ## Decisions that affect this
 - ADR-001 — Application stack — Flutter, Stylet, SQLite, `bonsoir`; CRDT library pending. Proposed.
 - ADR-002 — Board identity and keys — CPace on the `cryptography` package, shared board key, any member can host. Accepted.
+- ADR-003 — Host migration — tap to host, no automatic election, a settled host is never forced off. Accepted.
 
 ## Open questions
 - `yjs_dart` or Rust `yrs` (Phase 0 gate)

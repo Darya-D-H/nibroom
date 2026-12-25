@@ -18,6 +18,9 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - Strokes and drags in progress go through Awareness, not the CRDT. Commit on pointer-up.
 - Each user undoes only their own edits.
 - Store snapshots plus recent updates, never an endless update log.
+- Snapshots belong to one device. A new host starts from its own copy and never fetches the old host's.
+- Download images when they appear, not only when they scroll into view, so that more than one device has each image. Images are not part of the CRDT state.
+- Forward an update only if it changed the local document. This is what stops loops between linked hosts. Test it with three hosts; two can't form a loop.
 
 ## Patterns
 ### Opening a `.nibroom` file for a board that already exists locally
@@ -29,8 +32,9 @@ Ask whether to merge or open a separate copy. A separate copy gets a new `boardI
 ## Decisions that affect this
 - ADR-001: Application stack. The CRDT library is still open.
 - ADR-002: Board identity and keys
+- ADR-003: Host migration
 
 ## Open questions
-- Which CRDT library (ADR-003, planned)
+- Which CRDT library (ADR-004, planned)
 - Element model (Q5)
-- The spec's `updates` and `snapshots` tables use `session_id`, but a session is now one hosting run. They probably need `board_id` (ADR-005, planned)
+- The spec's `updates` and `snapshots` tables use `session_id`, but a session is now one hosting run. They probably need `board_id` (Q10; ADR-006, planned)

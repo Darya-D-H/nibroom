@@ -199,7 +199,7 @@ implementation begins.
   not checked yet; check them before public launch.
 - `SECURITY.md` and public threat model document — required?
 
-### Q10 — Persistence design (input to ADR-005)
+### Q10 — Persistence design (input to ADR-006)
 - Schema: `board_id` vs `session_id` as primary key. Updates and snapshots
   must survive host migration without splitting history.
 - Compaction policy: snapshot every N updates or on idle — what's N,
@@ -251,7 +251,7 @@ undo scope, snapshot policy.
   swapped for `yrs-dart` without touching call sites
 
 **First created in:** Turn 4 (after ADR-002, for the `.nibroom` and sync rules). Expanded after
-the CRDT ADR, ADR-003.
+the CRDT ADR, ADR-004.
 
 ### `nibroom-pen`
 **Purpose:** Stylet integration, palm rejection state machine, prediction
@@ -280,10 +280,11 @@ state-vector flow, host migration protocol.
 - WebSocket message types (envelope format, message kinds, versioning)
 - Reconnect flow: state-vector diff, no full-state transfer after first connect
 - Discovery fallback (from Q4): manual IP:port, QR code, what the host shows
-- Host migration protocol (from Q3): election, state handoff, mid-stroke
+- Host migration protocol (ADR-003): tap to host, split-brain rules, mid-stroke
   commit behavior
 
-**First created in:** Turn 4 (after ADR-002). Expanded after ADR-004 transport and Q3/Q4.
+**First created in:** Turn 4 (after ADR-002). Expanded after ADR-003 host
+migration, ADR-005 transport, and Q4.
 
 ### `nibroom-testing`
 **Purpose:** Convergence property tests, fault-injection harness, platform

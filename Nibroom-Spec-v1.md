@@ -145,7 +145,8 @@ Y.Doc commit (elements map)
 - 6-digit PIN + host approval gate.
 - Persistent "Visible on LAN" indicator with Stop button.
 - Encrypted channel (AES-GCM with session key derived via HKDF).
-- Graceful host-disconnect banner + local save.
+- Encrypted heartbeat every 5 seconds; 15 seconds of silence means the host is lost.
+- Graceful host-disconnect banner + local save. After 10 seconds without a verified host, the banner offers **Host this board** (ADR-003).
 
 **Canvas core**
 - Infinite canvas with pan/zoom (mouse wheel, trackpad pinch, two-finger touch).
@@ -243,7 +244,7 @@ Y.Doc commit (elements map)
 - Full `.nibroom` file format with embedded assets.
 
 **v0.3**
-- **Host migration** — session survives host leaving via election + state handoff.
+- **Host migration** — any member can take over hosting with one tap (ADR-003).
 - **WebRTC mesh transport** alongside relay — no central point.
 - Multiple boards per session (tabs).
 - Follow mode / viewport sync.
@@ -266,7 +267,7 @@ Y.Doc commit (elements map)
 - **Encrypted transport** — AES-GCM with new traffic keys per connection.
 - **Join key exchange** — must resist offline PIN guessing by an attacker who has read the source: CPace, a PAKE, for PIN, QR, and rejoining (ADR-002). No public release without it.
 - **No outbound internet calls** in MVP — verifiable by firewall test.
-- **Kick/block** — replace the board key, PIN, and QR code; remaining members get the new key. Members who were offline must be approved again.
+- **Kick/block** — replace the board key, PIN, and QR code; remaining members get the new key. Members who were offline must be approved again. **Limit:** a kicked member keeps the old key, so members who were offline during the kick trust a board that person hosts until they meet a host with the new key (ADR-003).
 - **Passive discovery only** — no port scanning, no ARP sweeps.
 - **Data at rest** — plaintext by default; optional passphrase encryption in v0.2.
 - **Audit log** (v0.3) — join/leave/kick events, local only.
@@ -316,7 +317,7 @@ Y.Doc commit (elements map)
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-crdt.md` (yjs_dart → yrs path), `ADR-004-transport.md` (WS → WebRTC mesh), `ADR-005-persistence.md` (SQLite update log + snapshot).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (yjs_dart → yrs path), `ADR-005-transport.md` (WS → WebRTC mesh), `ADR-006-persistence.md` (SQLite update log + snapshot).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
 - **Protocol spec**: join handshake, state-vector exchange, awareness message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.

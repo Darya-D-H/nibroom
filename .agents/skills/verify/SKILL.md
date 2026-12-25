@@ -49,7 +49,8 @@ It uses the code in `spike/q7`, so run both suites after changing the handshake.
 
 ## Decisions that affect this
 - ADR-001: Application stack. It has the Dart setup note.
-- ADR-002: Board identity and keys. This spike is its evidence.
+- ADR-002: Board identity and keys. The Q7 spike is its evidence.
+- ADR-003: Host migration. The Q3 spike is its evidence.
 
 ## Open questions
 - Build commands per platform (with the first Flutter project)

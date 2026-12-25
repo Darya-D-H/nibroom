@@ -1,6 +1,6 @@
 # Q3: Host migration
 
-**Status:** Draft. The maintainer accepted the approach on 2026-12-25: tap to host, a settled host is never forced off, and the kicking gap is a documented limit. The spike passed the same day ([results](#spike-results)). It is final once ADR-003 records it (Turn 4).
+**Status:** Accepted. The decision is recorded in [ADR-003](../adr/ADR-003-host-migration.md); this document has the details behind it. The spike passed ([results](#spike-results)).
 **Assumes:** a public attacker, as in the [threat model](../threat-model.md), and the keys and handshake from [ADR-002](../adr/ADR-002-board-identity-and-keys.md).
 
 ## Already answered by Q7
@@ -201,7 +201,7 @@ The spike changed the design in two places: the cap on links that a host opens, 
 
 Not built: the 10-second wait before offering to host, the **Host with a new key** action, the warning about two keys, and image transfer. Times were shortened: 0.2 s heartbeat, 0.7 s silence limit, and 1.5 s to settle.
 
-## Spec changes if this is accepted (for Turn 4)
+## Spec changes (applied with ADR-003)
 
 - Section 3.4: replace "session survives host leaving via election + state handoff" with "any member can take over hosting with one tap".
 - Section 3.1: add the encrypted heartbeat, and offer **Host this board** in the host-disconnect banner.
