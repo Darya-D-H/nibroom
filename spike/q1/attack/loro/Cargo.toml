@@ -1,0 +1,8 @@
+[package]
+name = "attack_loro"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+loro = "=1.21.3"
+xxhash-rust = { version = "0.8", features = ["xxh32"] }

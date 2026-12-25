@@ -1,13 +1,13 @@
 # ADR-001: Application stack
 
-**Status:** Proposed. The CRDT library is decided at the Phase 0 gate.
+**Status:** Proposed. The CRDT library is still open: Loro or `yrs-dart` (Q1).
 **Date:** 2026-12-25
 
 ## Context
 Nibroom needs one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS, with good pen input and CRDT sync (spec Section 2.1). It will be open source under Apache-2.0 (Q9).
 
 ## Decision
-Flutter, Stylet, SQLite, and `bonsoir`. `yjs_dart` is used for the Phase 0 spike; the gate decides whether to keep it or move to Rust `yrs` via FFI.
+Flutter, Stylet, SQLite, and `bonsoir`. The CRDT library is decided by the [Q1 spike](../design/Q1-crdt-spike.md) and will be recorded in ADR-004. `yjs_dart` failed crash test C and has a bug that duplicates text. `dart_crdt` failed undo, including across peers, and took 9.2 seconds to load a 10,000-element board for a new member. The choice is now Loro or `yrs-dart`.
 
 ## Consequences
 
@@ -23,8 +23,7 @@ Flutter, Stylet, SQLite, and `bonsoir`. `yjs_dart` is used for the Phase 0 spike
 - Commits, PRs, and code comments carry no agent attribution, and no agent-specific instruction or config file is committed. The `commit-msg` hook that checks commits is a local backstop only; it does not travel with the repo.
 
 **Risks**
-- Stylet and `yjs_dart` are young, single-maintainer packages (spec Section 2.6).
-- `yjs_dart` is a translation of Yjs (MIT), but its LICENSE file names only its own author. Include the Yjs notice as well.
+- Stylet and both remaining CRDT bindings are young, single-maintainer packages (spec Section 2.6).
 
 ### Dependency licenses
 Read from each project's LICENSE file or registry entry on 2026-12-25. Transitive dependencies are not checked yet; that is due before Phase 1.
@@ -33,9 +32,8 @@ Read from each project's LICENSE file or registry entry on 2026-12-25. Transitiv
 |---|---|---|
 | Flutter | BSD-3-Clause | Yes |
 | Stylet | MIT | Yes |
-| `yjs_dart` | BSD-3-Clause | Yes |
-| `yrs`, `yffi` | MIT | Yes |
-| Loro, `loro_crdt` | MIT | Yes |
+| `yrs`, `yrs-dart` | MIT | Yes |
+| Loro, `loro_crdt` | MIT; contains MPL-2.0 libraries (`imbl`, `imbl-sized-chunks` in Loro 1.21.3) | Yes; include the MPL text, link their source, and don't modify them |
 | `bonsoir` | MIT | Yes |
 | `sqflite`, `sqflite_common_ffi` | BSD-2-Clause | Yes |
 | `cryptography` | Apache-2.0 | Yes; keep its license text when redistributing |

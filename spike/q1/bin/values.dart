@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:q1_spike/board.dart';
 
 /// dart run bin/values.dart LIBRARY: exchanges single values with official Yjs.
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
+  await loadLibrary(args.first);
   final make = libraries[args.first]!;
   Directory('build').createSync();
   const values = <String, Object?>{

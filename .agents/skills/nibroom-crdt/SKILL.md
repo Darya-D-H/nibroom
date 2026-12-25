@@ -14,7 +14,7 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - `.nibroom` stores CRDT state, not only JSON. Two copies with the same `boardId` must merge without duplicating elements.
 - A JSON import gets a new `boardId`. So does "Save a copy".
 - A failed `member` proof never syncs local work, in either direction. Sync starts only after WELCOME.
-- Keep all CRDT calls behind one interface until the Phase 0 gate decides between `yjs_dart` and Rust `yrs`.
+- A board must always export to neutral JSON: elements, order, text, and metadata. That is the way out if the CRDT library ever has to change: export, then re-import. Don't rely on swapping libraries behind an interface; their data formats differ.
 - Strokes and drags in progress go through Awareness, not the CRDT. Commit on pointer-up.
 - Each user undoes only their own edits.
 - Store snapshots plus recent updates, never an endless update log.

@@ -5,6 +5,12 @@ environment:
   sdk: ^3.10.0
 dependencies:
   dart_crdt: 0.4.0
+  loro_crdt: 0.1.0
   yjs_dart: 1.1.15
+  yrs:
+    git:
+      url: https://github.com/terra-firma-labs/yrs-dart.git
+      ref: adeefc779ad16f5cc2f9668cfb9c6f30f5110fff
+      path: packages/yrs
 dev_dependencies:
   test: ^1.25.0

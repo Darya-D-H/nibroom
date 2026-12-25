@@ -6,7 +6,9 @@ const json = d => {
   const e = d.getMap('elements').toJSON()
   const sorted = o => o && typeof o === 'object' && !Array.isArray(o)
     ? Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]])) : o
-  return JSON.stringify({ elements: Object.fromEntries(Object.keys(e).sort().map(k => [k, sorted(e[k])])), order: d.getArray('order').toJSON() })
+  return JSON.stringify({ elements: Object.fromEntries(Object.keys(e).sort().map(k => [k, sorted(e[k])])), order: d.getArray('order').toJSON() },
+    // yrs stores whole numbers as BigInt.
+    (_, v) => typeof v === 'bigint' ? Number(v) : v)
 }
 const board = id => { const d = new Y.Doc(); d.clientID = id; d.getMap('elements'); d.getArray('order'); return d }
 const dir = process.argv[2]

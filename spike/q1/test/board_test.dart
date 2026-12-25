@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,13 +8,12 @@ import 'package:q1_spike/board.dart';
 import 'package:q1_spike/guard.dart';
 import 'package:test/test.dart';
 
-/// yjs_dart failed crash test C, so by default only dart_crdt runs here.
-final name = Platform.environment['CRDT'] ?? 'dart_crdt';
+/// Which library to test: CRDT=loro, yrs, dart_crdt, or yjs_dart.
+final name = Platform.environment['CRDT'] ?? 'loro';
 
 void main() {
-  void t(String title, String Function(Make) body) => test(title, () async {
-        final make = libraries[name]!;
-        final r = await guarded(() => body(make), limit: const Duration(seconds: 25));
+  void t(String title, FutureOr<String> Function(Make) body) => test(title, () async {
+        final r = await guarded(name, body, limit: const Duration(seconds: 25));
         if (r.isNotEmpty) print('$title: $r');
       });
 
@@ -26,7 +26,11 @@ void main() {
     t('6 undo and redo, one kind of edit at a time', undoKinds);
     t('6 undo brings back a deleted sticky note', undoDelete);
     t('6 undo after someone else deleted the element', undoGone);
+    t('A undo in one board, then sync, on both sides', undoAcross);
+    t('A undo, save, reopen, and keep working', undoReopen);
     t('7 awareness', awareness);
+    t('B presence stays out of the board and comes back after a reconnect', presenceOnly);
+    t('F export to plain JSON', export);
     t('an update that adds nothing is not announced', quiet);
     test('8 official Yjs, both directions', interop);
   });
@@ -51,7 +55,7 @@ void sync(Board a, Board b) {
   a.apply(toA);
 }
 
-String basic(Make make) {
+Future<String> basic(Make make) async {
   final a = make(1), full = make(2), step = make(3), v = make(4);
   a.onUpdate(step.apply);
   a.put('s', {'type': 'stroke', 'points': [1, 2.5, -3], 'on': true, 'none': null});
@@ -64,6 +68,7 @@ String basic(Make make) {
   equal(a.text('n'), 'héllo! wörld');
   a..order(0, 's')..order(1, 'n')..order(1, 'p');
   a.remove('p');
+  await a.pump();
   full.apply(a.diff());
   v.apply(a.diff(v.sv()));
   equal(a.json(), '{"elements":{"n":{"text":"héllo! wörld","type":"sticky"},'
@@ -75,7 +80,7 @@ String basic(Make make) {
 }
 
 /// Random edits on three boards. Returns every local update and the final board.
-(List<Uint8List>, Board) session(Make make, int seed, {bool undo = false}) {
+Future<(List<Uint8List>, Board)> session(Make make, int seed, {bool undo = false}) async {
   final r = Random(seed);
   final bs = [make(1), make(2), make(3)];
   final ups = <Uint8List>[];
@@ -86,9 +91,11 @@ String basic(Make make) {
       if (!remote) ups.add(u);
     });
   }
-  void deliver(Board from, Board to) {
+  Future<void> deliver(Board from, Board to) async {
+    await to.pump();
     remote = true;
     to.apply(from.diff(to.sv()));
+    await to.pump();
     remote = false;
   }
 
@@ -111,7 +118,7 @@ String basic(Make make) {
       b.remove(notes[r.nextInt(notes.length)]);
     } else if (k < 9) {
       final to = bs[r.nextInt(3)];
-      if (to != b) deliver(b, to);
+      if (to != b) await deliver(b, to);
     } else {
       k == 9 ? b.undo() : b.redo();
     }
@@ -119,7 +126,7 @@ String basic(Make make) {
   for (var pass = 0; pass < 2; pass++) {
     for (final a in bs) {
       for (final b in bs) {
-        if (a != b) deliver(a, b);
+        if (a != b) await deliver(a, b);
       }
     }
   }
@@ -128,13 +135,13 @@ String basic(Make make) {
   return (ups, bs[0]);
 }
 
-String converge(Make make, {bool undo = false}) {
+Future<String> converge(Make make, {bool undo = false}) async {
   final failed = <int>[];
   String? first;
   final drop = Platform.environment['BREAK'] == 'drop';
   for (var seed = 0; seed < 200; seed++) {
     try {
-      final (ups, end) = session(make, seed, undo: undo);
+      final (ups, end) = await session(make, seed, undo: undo);
       final r = Random(seed);
       final late = make(9);
       if (drop) ups.removeAt(ups.length ~/ 2);
@@ -257,15 +264,19 @@ String undoGone(Make make) {
   return 'after undo: ${a.json()}';
 }
 
-String awareness(Make make) {
+Future<String> awareness(Make make) async {
   final a = make(1), b = make(2);
   final before = b.json();
-  final state = {'name': 'Ada', 'cursor': [1.5, 2], 'stroke': [for (var i = 0; i < 100; i++) i]};
+  // Loro ignores a second write to a key within the same millisecond.
+  Future<void> tick() => Future.delayed(const Duration(milliseconds: 5));
+  final state = {'cursor': [1.5, 2], 'name': 'Ada', 'stroke': [for (var i = 0; i < 100; i++) i]};
   b.presence({'name': 'Bo'});
   b.applyPresence(a.presence(state));
   equal(jsonEncode(b.presences()[1]), jsonEncode(state));
+  await tick();
   b.applyPresence(a.presence({'name': 'Ada'}));
   equal(jsonEncode(b.presences()[1]), '{"name":"Ada"}');
+  await tick();
   b.applyPresence(a.presence(null));
   check(b.presences()[1] == null, 'A is still shown after leaving');
   equal(b.json(), before);
@@ -274,34 +285,123 @@ String awareness(Make make) {
   return '';
 }
 
-String quiet(Make make) {
+/// A creates, syncs, edits, and undoes. B edits at the same time.
+Future<String> undoAcross(Make make) async {
+  final a = make(1)..startUndo();
+  a.put('own', {'type': 'stroke', 'x': 1});
+  a.set('own', 'x', 2);
+  a.undo();
+  equal((a.elements()['own'] as Map)['x'], 1);
+  a.put('n', {'type': 'sticky', 'x': 1}, text: 'base');
+  final b = make(2)..startUndo();
+  sync(a, b);
+  a..set('n', 'x', 2)..type('n', 4, ' A');
+  b.type('n', 0, 'B ');
+  sync(a, b);
+  a..undo()..undo();
+  b.undo();
+  sync(a, b);
+  equal(a.json(), b.json());
+  equal(a.text('n'), 'base');
+  equal((b.elements()['n'] as Map)['x'], 1);
+  a..redo()..redo();
+  b.redo();
+  sync(a, b);
+  equal(a.json(), b.json());
+  equal(a.text('n'), 'B base A');
+  return '';
+}
+
+Future<String> undoReopen(Make make) async {
+  final a = make(1)..startUndo();
+  a.put('n', {'type': 'sticky'}, text: 'one');
+  a.type('n', 3, ' two');
+  a.undo();
+  final b = make(2)..apply(a.diff());
+  final again = make(3)..apply(a.diff());
+  again.startUndo();
+  equal(again.json(), a.json());
+  check(!again.undo(), 'undo history came back from the file');
+  again.type('n', 3, '!');
+  b.type('n', 0, '>');
+  again.undo();
+  sync(again, b);
+  equal(again.json(), b.json());
+  equal(b.text('n'), '>one');
+  return '';
+}
+
+Future<String> presenceOnly(Make make) async {
+  final a = make(1), b = make(2);
+  a.put('n', {'type': 'sticky'}, text: 'x');
+  final size = a.diff().length;
+  final cursor = a.presence({'cursor': [10.5, 20]});
+  b..apply(a.diff())..applyPresence(cursor);
+  equal(jsonEncode(b.presences()[1]), '{"cursor":[10.5,20]}');
+  equal(a.diff().length, size, 'presence changed the board data');
+  final back = make(3)..apply(b.diff());
+  check(back.presences().isEmpty, 'presence was saved with the board');
+  await Future.delayed(const Duration(milliseconds: 5));
+  back.applyPresence(a.presence({'cursor': [1, 2]}));
+  equal(jsonEncode(back.presences()[1]), '{"cursor":[1,2]}');
+  for (final x in [a, b, back]) {
+    x.close();
+  }
+  return '';
+}
+
+Future<String> export(Make make) async {
+  final a = standard(make, 1)..type('n1', 0, 'é🙂 ');
+  // Libraries write 3.0 as 3.0 or 3. Both are the same number in JSON.
+  Map read(Board b) => jsonDecode(b.json().replaceAllMapped(RegExp(r'(\d)\.0(?=[,\]}])'), (m) => m[1]!)) as Map;
+  final plain = read(a);
+  equal((plain['elements'] as Map).length, 14);
+  equal(((plain['elements'] as Map)['n1'] as Map)['text'], 'é🙂 note 1');
+  // Rebuild it in the other library, as a real move would.
+  final other = name == 'loro' ? 'yrs' : 'loro';
+  await loadLibrary(other);
+  final b = libraries[other]!(1);
+  (plain['elements'] as Map).forEach((id, e) {
+    final f = {...(e as Map).cast<String, Object?>()};
+    final text = f.remove('text') as String?;
+    b.put(id as String, f, text: text);
+  });
+  for (final (i, id) in (plain['order'] as List).indexed) {
+    b.order(i, id as String);
+  }
+  equal(read(b), plain);
+  return 'exported ${a.json().length} characters, rebuilt in $other';
+}
+
+Future<String> quiet(Make make) async {
   final a = make(1), b = make(2);
   var n = 0;
   b.onUpdate((_) => n++);
   a.put('n', {'type': 'sticky'}, text: 'x');
   final u = a.diff();
   b.apply(u);
+  await b.pump();
   equal(n, 1);
   b.apply(u);
   a.remove('n');
   final d = a.diff();
   b..apply(d)..apply(d);
+  await b.pump();
   equal(n, 2);
   return '';
 }
 
 Future<void> interop() async {
-  final make = libraries[name]!;
   final dir = Directory('build')..createSync();
-  File('build/dart.json').writeAsStringSync(await guarded(() => jsonEncode([
+  File('build/dart.json').writeAsStringSync(await guarded(name, (make) async => jsonEncode([
         for (var s = 0; s < 200; s++)
-          if (session(make, s) case (final ups, final end))
+          if (await session(make, s) case (final ups, final end))
             {'seed': s, 'json': end.json(), 'updates': [...ups.map(base64Encode)]..shuffle(Random(s))}
       ]), limit: const Duration(seconds: 25)));
   final node = await Process.run('node', ['js/interop.mjs', dir.path]);
   print('${node.stdout}${node.stderr}'.trim());
   final js = File('build/js.json').readAsStringSync();
-  print(await guarded(() {
+  print(await guarded(name, (make) {
     var bad = 0;
     String? first;
     for (final s in jsonDecode(js) as List) {

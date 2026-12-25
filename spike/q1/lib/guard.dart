@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:isolate';
 
+import 'board.dart';
+
 /// Runs [body] in its own isolate, so an endless loop fails instead of hanging.
-Future<String> guarded(String Function() body,
+Future<String> guarded(String library, FutureOr<String> Function(Make) body,
     {Duration limit = const Duration(seconds: 10)}) async {
   final port = ReceivePort();
-  final isolate = await Isolate.spawn(_run, (port.sendPort, body));
+  final isolate = await Isolate.spawn(_run, (port.sendPort, library, body));
   try {
     final r = await port.first.timeout(limit, onTimeout: () => (false, 'HANG'));
     final (ok, text) = r as (bool, String);
@@ -16,9 +19,10 @@ Future<String> guarded(String Function() body,
   }
 }
 
-void _run((SendPort, String Function()) a) {
+Future<void> _run((SendPort, String, FutureOr<String> Function(Make)) a) async {
   try {
-    a.$1.send((true, a.$2()));
+    await loadLibrary(a.$2);
+    a.$1.send((true, await a.$3(libraries[a.$2]!)));
   } catch (e, s) {
     final where = '$s'.split('\n').where((l) => l.contains('package:')).take(3);
     final text = '$e';

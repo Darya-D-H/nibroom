@@ -14,7 +14,7 @@ description: Stack constraints, dependency rules, and repo working rules for Nib
 
 **Stack**
 - Flutter + Stylet + SQLite + `bonsoir`, one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS.
-- `yjs_dart` is on trial. Keep all CRDT calls behind one interface until the Phase 0 gate decides between it and Rust `yrs`.
+- CRDT: undecided, between Loro and `yrs-dart` (Q1). `yjs_dart` failed crash test C and duplicates text; `dart_crdt` failed undo and took 9.2 seconds to load a 10,000-element board for a new member. Don't use either.
 - SQLite: `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux.
 - No UDP broadcast on iOS; use Bonjour there.
 - Don't use Flutter 3.50.0–3.50.2 (Linux/Wayland stylus latency).
@@ -45,6 +45,6 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - ADR-003 — Host migration — tap to host, no automatic election, a settled host is never forced off. Accepted.
 
 ## Open questions
-- `yjs_dart` or Rust `yrs` (Phase 0 gate)
+- Loro or `yrs-dart` (Q1, ADR-004 planned)
 - Native pen fallback per platform (Q8)
 - Licenses of transitive dependencies (due before Phase 1)

@@ -1,0 +1,9 @@
+[package]
+name = "attack_yrs"
+version = "0.0.0"
+edition = "2021"
+default-run = "attack_yrs"
+
+[dependencies]
+serde_json = "1"
+yrs = "=0.28.2"

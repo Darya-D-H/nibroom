@@ -1,10 +1,170 @@
 # Q1: CRDT spike
 
-**Status:** Draft. The spike has run: **both pure-Dart libraries fail** ([results](#spike-results)). No library is chosen yet.
+**Status:** Draft. All four libraries are tested. **Recommended: Loro, on version 1.21.3 or later** ([round 2](#round-2-loro-and-yrs-dart)). Not decided yet; the decision becomes ADR-004.
 **Decides:** which CRDT library Nibroom uses. The result becomes ADR-004.
 **Limit:** one day.
 
-## Spike results
+## Round 2: Loro and yrs-dart
+
+Run on 2026-12-25, on Windows with Dart 3.14.1 and Rust 1.90.0 (Loro) or 1.100.1 (yrs). Results are measured unless marked *calculated* or *read*.
+
+**Result**
+- **`yrs-dart` fails.** It loses deletions when updates arrive out of order, and it can crash the whole app during ordinary undo.
+- **Loro passes with Loro 1.21.3, but not as published.** `loro_crdt` 0.1.0 contains Loro 1.16.2, where a forged update can make an open board unusable until it is reloaded. Moving the binding to 1.21.3 took two version numbers and one added character, and every blocker test then passed.
+
+### Loro, through `loro_crdt` 0.1.0
+
+| Test | As published (Loro 1.16.2) | Updated to Loro 1.21.3 |
+|---|---|---|
+| 3a. Unknown root text, then asked for | PASS | PASS |
+| A1. Crafted update with an unknown root | PASS | PASS |
+| A2. Crafted update with the wrong content in our roots | PASS | PASS |
+| **A3. 2,000 damaged updates** | **FAIL:** 7 left the open board unusable | PASS: 0 |
+| A3, larger: 20,000 sent straight to the Rust library | **FAIL:** 60. All 60 worked again after reloading the last good copy | PASS: 0 |
+| A4. Crafted sub-document | PASS (rejected, not Loro data) | PASS |
+| B. Nested text, element unknown to the receiver | PASS | PASS |
+| C1. Updates arrive before the one they need | PASS | PASS |
+| C2. Receiver hasn't created the roots yet | PASS | PASS |
+| 1. Basic operations | PASS | PASS |
+| 2. Convergence, 200 seeds | PASS, 0 differ | PASS, 0 differ |
+| 2. Convergence with undo and redo, 200 seeds | PASS, 0 differ | PASS, 0 differ |
+| 5. Whiteboard, two peers at once | PASS | PASS |
+| 6. Undo: own edits only, each kind of edit, deleted note, element deleted by someone else | PASS | PASS |
+| Undo across sessions (addition A) | PASS | PASS |
+| 7. Presence (`EphemeralStore`) | PASS. NOTE: a second write to the same key within one millisecond can be ignored | PASS |
+| Presence is not stored in the board, and returns after a reconnect (addition B) | PASS | PASS |
+| Export to plain JSON, rebuilt in the other library (addition F) | PASS | PASS |
+| 8. Official Yjs | FAIL, as expected: a different format. Warning only | Same |
+| 10,000 elements: new peer applies | 0.23 s (target 1 s) | Not measured |
+| 10,000 elements: peer missing 100 | 2.8 ms, slowest 109 ms | Not measured |
+| 10,000 elements: encode, size | 92 ms, 18.1 MB | Not measured |
+| Updates per second, 10,000 elements | 7,194 (target 100) | Not measured |
+
+### `yrs-dart` 0.1.0
+
+| Test | As published (yrs 0.26) | yrs 0.28.2 without the binding |
+|---|---|---|
+| 3a. Unknown root text, then asked for | PASS | |
+| A1. Crafted update with an unknown root | PASS | |
+| A2. Crafted update with the wrong content in our roots | PASS | |
+| **A3. 2,000 damaged updates** | **FAIL:** 145 left the board unusable, mostly by storing invalid text | |
+| A3, larger: 20,000 sent straight to the Rust library | **FAIL:** 130 unusable, 1,727 return invalid text | **FAIL:** 7 unusable |
+| A4. Crafted sub-document | PASS | |
+| B. Nested text, element unknown to the receiver | PASS | |
+| C1. Updates arrive before the one they need | PASS | |
+| C2. Receiver hasn't created the roots yet | PASS | |
+| 1. Basic operations | PASS | |
+| **2. Convergence, 200 seeds** | **FAIL:** 11 to 15 differ when updates arrive shuffled. A deleted element comes back until everything is sent again. In order: 0 differ | PASS, 0 differ on the same updates |
+| **2. Convergence with undo and redo, 200 seeds** | **FAIL:** 48 to 50 differ when shuffled. In order: 0 differ | Not run. [Open bug](https://github.com/y-crdt/y-crdt/issues/796): undo with concurrent edits can leave two boards different |
+| 5. Whiteboard, two peers at once | PASS | |
+| 6. Undo: own edits only, each kind of edit, deleted note, element deleted by someone else | PASS | |
+| **Ordinary undo, repeated** | **FAIL:** the process crashed in 7 of 11 runs when undo managers were released with `dispose()`, 0 of 8 without. Two of three full test runs also crashed | Not run |
+| Undo across sessions (addition A) | PASS. Per-user undo is included (`YUndoManager`), so we would not write it | |
+| 7. Presence | FAIL: none in the binding. Warning only | |
+| Export to plain JSON, rebuilt in the other library (addition F) | PASS | |
+| 8. Official Yjs, 200 sessions each way | PASS. NOTE: whole numbers reach JavaScript as `BigInt` | |
+| 10,000 elements: new peer applies | 0.10 s (target 1 s) | |
+| 10,000 elements: peer missing 100 | 2.0 ms, slowest 2.9 ms | |
+| 10,000 elements: encode, size | 91 ms, 16.9 MB | |
+| Updates per second, 10,000 elements | 746 (target 100) | |
+
+Official Yjs read the updates that `yrs` 0.26 got wrong correctly in all 200 sessions, so the lost deletions are a bug in `yrs`, not in the test.
+
+**Why A3 counts as a blocker.** The verdict rule names crafted roots, nested text, and early updates. A3 extends the first one: a kicked member can send any bytes. Loro checks a checksum first, but an attacker can compute a valid one, so the test does too. Without that step Loro looks clean at 0 of 2,000. The app process survives in Loro's case; only the open board is lost.
+
+`yjs_dart` and `dart_crdt` were tested with the same damaged updates. They have no checksum, so their round 1 results stand.
+
+**Moving `yrs-dart` to yrs 0.28.2** isn't a small step. It stops with 8 compile errors, including in undo, and array moves are gone from the new version. It would still fail A3.
+
+### Presence: what it costs without Loro (addition B)
+
+The `yrs-dart` binding has none. The Rust library underneath has one, not exposed.
+
+| | |
+|---|---|
+| Size of the official Yjs version | 295 lines (measured) |
+| Size of the Dart port in `yjs_dart` | 234 lines without comments (measured) |
+| Cursors, who is online, and strokes in progress for Nibroom | 150 to 250 lines plus tests, 2 to 3 days (*calculated*) |
+
+It doesn't need a CRDT: the latest value per member, and a timeout. With Loro it is included, but Nibroom must still encrypt and send the bytes itself.
+
+### Building for each platform (addition C)
+
+Neither library ships prebuilt binaries for native platforms. Both compile Rust on the developer's machine.
+
+Both also contain a little C, so compiling for macOS, Linux, Android, or iOS from this Windows computer stops at the missing C compiler for that platform. The table uses each project's own CI for those.
+
+| Platform | `loro_crdt` | `yrs-dart` |
+|---|---|---|
+| Windows x64 | Builds and passes here. Library alone: 3 min 41 s | Builds and runs here. Library alone: 24 to 38 s |
+| macOS | CI passes: tests 10 min 14 s, example app 10 min 56 s (*read*) | No evidence |
+| Linux | CI passes: tests 4 min 11 s, example app 5 min (*read*) | CI only checks the Rust code (*read*) |
+| Android | CI builds the example app in 11 min 56 s (*read*) | No evidence |
+| iOS | CI builds the example app in 7 min 20 s, unsigned (*read*) | No evidence |
+
+CI times cover the whole job, not only the Rust build. CI doesn't show each processor type separately. No phone was tested.
+
+**New contributor:** needs Rust (rustup) for either one. With empty caches and Rust already installed, clone to first passing test took 5 min 5 s for Loro. For `yrs-dart`, clone to a built library took 38 s, but plain Dart then has to load the library by hand. Later Loro runs reuse the build.
+
+### Maintenance (addition D)
+
+| | `loro_crdt` | `yrs-dart` |
+|---|---|---|
+| Activity | 5 commits, 13 to 15 October 2026 | 1 commit, 26 July 2026 |
+| Releases | 0.1.0 on pub.dev | Tag v0.1.0, not on pub.dev |
+| Issues and pull requests | No issues. 3 pull requests open since 15 November, no replies. One updates Loro to 1.17.1 | None |
+| Author | Active on another project in December, not here | No recent public activity |
+| Roadmap | None published | Presence and native library distribution are still open |
+| Library underneath | Loro, active. No official Dart binding | yrs, active, part of the Yjs project |
+
+**Treat either binding as ours to maintain.** If the author stops:
+1. **Fork.** Already needed for Loro, because 0.1.0 contains the A3 bug. The binding is MIT.
+2. **Write our own.** Loro's team publishes `loro-ffi`, which its other bindings use. 1 to 2 weeks (*calculated*).
+3. **Switch library** through the JSON export.
+
+### MPL-2.0 (addition E)
+
+It is a library, not one file, and it can't be removed.
+
+| Loro version | Libraries under MPL-2.0 or later | Needed by |
+|---|---|---|
+| 1.16.2 | `im`, `bitmaps`, `sized-chunks` | Loro's core |
+| 1.21.3 | `imbl`, `imbl-sized-chunks` | Loro's core |
+
+Everything else in the 1.21.3 build is under MIT, Apache-2.0, BSD, Zlib, Unicode, or Boost licenses.
+
+**Acceptable next to Apache-2.0.** MPL-2.0 covers only its own files; Nibroom's code stays Apache-2.0. We don't modify those libraries. Released apps must include the MPL text and say where the source of those libraries is. This is a reading of the license, not legal advice.
+
+### Leaving later (addition F)
+
+Both libraries export elements, order, and text as plain JSON, including emoji. Each export was rebuilt in the other library with the same content. That goes one step further than planned, because it was a few lines.
+
+What is lost: edit history, undo history, and merging with older copies. An imported board gets a new `boardId`, so everyone must move together. Whole decimals may change from `3.0` to `3`.
+
+### Recommendation
+
+**Loro 1.21.3 or later, through our own fork of `loro_crdt`.** This follows the agreed rule: Loro passes and `yrs-dart` fails. It depends on accepting the fork, because the published package fails A3.
+
+| | Loro | `yrs-dart` |
+|---|---|---|
+| Work before use | Fork with a small update | New yrs version, the crash, presence, and app builds on every platform |
+| Undo and presence | Both included | Undo only |
+| Community | Smaller | Yjs is much larger |
+| Saved boards | Loro's own format | Yjs format |
+| Build time | Slower | Faster |
+
+**For ADR-004**
+- Check each received update before applying it to the open board, or reload the last good copy after an error. The next bug of this kind is likely.
+- Offer the update to the binding's author first. That is a message outside this project, so it needs approval.
+- Our CI has to build all five platforms and run this suite on each Loro update.
+
+**Checks on the tests:** removing one update makes Loro fail all 200 convergence seeds. Tracking other people's edits in undo can't be switched on in either library, so that check wasn't possible.
+
+**Not covered:** phones, a real network, memory use, Flutter, saved files between Loro versions, and speed on Loro 1.21.3.
+
+**Run it again** from `spike/q1`: `CRDT=loro dart test`. For `yrs-dart`, build its library first and put it in `build/`. The updated Loro binding is not in the repo: change `=1.16.2` to `=1.21.3` twice in its `native/Cargo.toml`, and add `?` after `export_json_updates(&start, &end)` in `native/src/doc.rs`. `bin/undo_crash.dart` repeats the crash, and `attack/` sends damaged updates straight to each Rust library.
+
+## Round 1: the pure-Dart libraries
 
 Run on 2026-12-25, on Windows with Dart 3.14.1. Code: [`spike/q1`](../../spike/q1). Everything here is measured unless it says otherwise.
 
@@ -62,19 +222,7 @@ The `yjs_dart` times were taken while the other benchmark ran, so they may be sl
 
 **Checks on the tests:** dropping one update made 168 of 200 convergence seeds fail. The planned check of undo with every origin tracked wasn't possible, because no Dart library passes the undo test to begin with.
 
-**Not covered:** phones, a real network, memory use, and Loro or `yrs`, which were not run.
-
-### Options now
-
-| Option | What the spike says | Still unknown |
-|---|---|---|
-| **1. Loro**, through `loro_crdt` | Not run. Built on an active Rust library with its own undo and presence | Whether the binding builds and passes on five platforms. It is a one-person project |
-| **2. Rust `yrs`**, starting from `yrs-dart` | Not run. Keeps Yjs compatibility | Awareness is missing. Never released on pub.dev |
-| **3. `dart_crdt` with our own undo** | Merging works. Undo would record the old value and write it back as a normal edit | 10,000-element boards are too slow. Boards stay in this library's format |
-| **4. Fix `yjs_dart` ourselves** | At least two bugs in its core, and more tests that fail for reasons not traced | How many more. We would own a CRDT |
-| **5. Decide at the Phase 0 gate, or write our own** | Nothing here makes this more attractive | |
-
-**Recommended:** run the same tests on options 1 and 2 before choosing. Both wrap a mature Rust core, and the failures here were in core merging and undo.
+**Not covered:** phones, a real network, and memory use.
 
 **Cost of a format change:** ADR-002's board ID and key don't depend on the CRDT library, so any member can still take over hosting. Changing library means converting saved boards. None exist before the first release.
 
@@ -91,11 +239,11 @@ Facts below come from pub.dev, GitHub, crates.io, and the packages' source, read
 | [`yjs_dart`](https://pub.dev/packages/yjs_dart) | 1.1.15, 2026-02-22 | 71 commits, one author, none since the release | 12 versions in 4 days. 2 open issues. Port of Yjs 14.0.0-22, a prerelease. BSD-3-Clause |
 | [`dart_crdt`](https://pub.dev/packages/dart_crdt) | 0.4.0, 2026-07-16 | 8 commits, one author | **New to this project.** Pure Dart. About 500 tests, including random convergence and out-of-order updates. API may change before 1.0. Apache-2.0 |
 | [`yrs-dart`](https://github.com/terra-firma-labs/yrs-dart) | 0.1.0, 2026-07-26 | 1 public commit, one author | On GitHub only, not on pub.dev. Its README says "not recommended for production". No Awareness. Uses `yrs` 0.26; the current version is 0.28.2. MIT |
-| [`loro_crdt`](https://pub.dev/packages/loro_crdt) | 0.1.0, 2026-10-15 | 5 commits, one author | Bindings to the Rust library Loro. Third party: Loro's own team publishes no Dart binding. Wraps Loro 1.16.2; the current version is 1.21.3. Has undo and presence (`EphemeralStore`). Its README reports CI on all five platforms. MIT, but one bundled Rust library is MPL-2.0 and needs a license check |
+| [`loro_crdt`](https://pub.dev/packages/loro_crdt) | 0.1.0, 2026-10-15 | 5 commits, one author | Bindings to the Rust library Loro. Third party: Loro's own team publishes no Dart binding. Wraps Loro 1.16.2; the current version is 1.21.3. Has undo and presence (`EphemeralStore`). Its README reports CI on all five platforms. MIT, with MPL-2.0 libraries inside ([details](#mpl-20-addition-e)) |
 | [`y_crdt`](https://pub.dev/packages/y_crdt) | 0.2.0, 2026-07-25 | Active parent project | Runs `yrs` as WebAssembly. Its runtime has an [open bug on Dart 3.14](https://github.com/juancastillo0/wasm_run/issues/81), the version used here. Ruled out |
 | [`ydart`](https://pub.dev/packages/ydart) | 0.0.1, 2023-12-11 | Repository no longer exists | Ruled out |
 
-Every usable option has a single maintainer. The interface around the CRDT is needed whichever one wins.
+Every usable option has a single maintainer.
 
 **What this changes:** the fallback is no longer only 1 to 2 weeks of FFI work. `dart_crdt` is a second pure-Dart port that could run the same tests on the same day, and `yrs-dart` is a starting point for a binding.
 

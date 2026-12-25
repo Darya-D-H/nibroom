@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -9,10 +10,11 @@ import 'package:test/test.dart';
 const stroke = {'type': 'stroke', 'points': [1, 2, 3, 4]};
 
 void main() {
-  for (final MapEntry(key: name, value: make) in libraries.entries) {
+  final only = Platform.environment['CRDT'];
+  for (final name in only == null ? libraries.keys : [only]) {
     void t(String title, String Function(Make) body) =>
         test(title, () async {
-          final r = await guarded(() => body(make));
+          final r = await guarded(name, body);
           if (r.isNotEmpty) print('$name $title: $r');
         });
 
@@ -79,9 +81,45 @@ String subDocument(Make make) {
   return '';
 }
 
+/// Loro checks a checksum first. An attacker can recompute it, so the test does too.
+void reseal(Uint8List u) {
+  if (u.length < 22 || ascii.decode(u.sublist(0, 4), allowInvalid: true) != 'loro') return;
+  ByteData.sublistView(u).setUint32(16, xxh32(Uint8List.sublistView(u, 20), 0x4f524f4c), Endian.little);
+}
+
+int xxh32(Uint8List b, int seed) {
+  const p1 = 2654435761, p2 = 2246822519, p3 = 3266489917, p4 = 668265263, p5 = 374761393;
+  int u(int x) => x & 0xffffffff;
+  int rotl(int x, int n) => u(x << n) | (x >> (32 - n));
+  final d = ByteData.sublistView(b);
+  var i = 0, h = u(seed + p5);
+  if (b.length >= 16) {
+    final v = [u(seed + p1 + p2), u(seed + p2), seed, u(seed - p1)];
+    for (; i + 16 <= b.length; i += 16) {
+      for (var k = 0; k < 4; k++) {
+        v[k] = u(rotl(u(v[k] + d.getUint32(i + 4 * k, Endian.little) * p2), 13) * p1);
+      }
+    }
+    h = u(rotl(v[0], 1) + rotl(v[1], 7) + rotl(v[2], 12) + rotl(v[3], 18));
+  }
+  h = u(h + b.length);
+  for (; i + 4 <= b.length; i += 4) {
+    h = u(rotl(u(h + d.getUint32(i, Endian.little) * p3), 17) * p4);
+  }
+  for (; i < b.length; i++) {
+    h = u(rotl(u(h + b[i] * p5), 11) * p1);
+  }
+  h = u((h ^ (h >> 15)) * p2);
+  h = u((h ^ (h >> 13)) * p3);
+  return h ^ (h >> 16);
+}
+
 String damaged(Make make) {
   final evil = make(666)..put('e1', stroke)..put('e2', {'type': 'sticky'}, text: 'abc');
   final good = evil.diff();
+  final sealed = Uint8List.fromList(good);
+  reseal(sealed);
+  equal(sealed, good, 'reseal computes a wrong checksum');
   final r = Random(1);
   var rejected = 0, broken = 0;
   final kinds = <String, int>{};
@@ -90,6 +128,7 @@ String damaged(Make make) {
     for (var n = 1 + r.nextInt(3); n > 0; n--) {
       bad[r.nextInt(bad.length)] = r.nextInt(256);
     }
+    reseal(bad);
     final b = make(2);
     try {
       b.apply(bad);

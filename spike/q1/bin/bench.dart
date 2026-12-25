@@ -5,7 +5,8 @@ import 'dart:typed_data';
 import 'package:q1_spike/board.dart';
 
 /// dart compile exe bin/bench.dart, then run it with a library name.
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
+  await loadLibrary(args.first);
   final make = libraries[args.first]!;
   final r = Random(1);
   List<num> points() => [for (var i = 0; i < 200; i++) (r.nextDouble() * 20000).round() / 10];
