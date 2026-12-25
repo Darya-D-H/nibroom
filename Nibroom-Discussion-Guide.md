@@ -197,6 +197,7 @@ deleting hides, never removes. See
 - `SECURITY.md` and public threat model document — required?
 
 ### Q10 — Persistence design (input to ADR-007)
+**Draft:** [docs/design/Q10-persistence.md](docs/design/Q10-persistence.md)
 - Schema: `board_id` vs `session_id` as primary key. Updates and snapshots
   must survive host migration without splitting history.
 - Compaction policy: snapshot every N updates or on idle — what's N,
