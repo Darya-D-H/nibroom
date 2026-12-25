@@ -26,7 +26,7 @@ Flutter, Stylet, Loro, SQLite, and `bonsoir`. Loro is used through our fork of `
 - Stylet and `loro_crdt` are young, single-maintainer packages (spec Section 2.6).
 
 ### Dependency licenses
-Read from each project's LICENSE file or registry entry on 2026-12-25. Transitive dependencies are not checked yet; that is due before Phase 1.
+Read from each project's LICENSE file or registry entry on 2026-12-25. Transitive dependencies are checked only where a row says so; the rest is due before Phase 1.
 
 | Dependency | License | OK for Apache-2.0 |
 |---|---|---|
@@ -34,7 +34,9 @@ Read from each project's LICENSE file or registry entry on 2026-12-25. Transitiv
 | Stylet | MIT | Yes |
 | Loro, `loro_crdt` | MIT; contains MPL-2.0 libraries (`imbl`, `imbl-sized-chunks` in Loro 1.21.3) | Yes, with conditions; see `NOTICE` and ADR-004 |
 | `bonsoir` | MIT | Yes |
-| `sqflite`, `sqflite_common_ffi` | BSD-2-Clause | Yes |
+| `sqflite` | BSD-2-Clause | Yes |
+| `sqflite_common_ffi` 2.4.8 | BSD-2-Clause. Its 23 transitive packages, checked 2026-12-26, are BSD-2, BSD-3, or MIT. One of them, `sqlite3`, downloads a prebuilt SQLite (public domain) from GitHub during the build and checks its SHA-256 | Yes |
+| `archive` 4.8.0 | MIT, with parts under BSD-3-Clause and MIT (`LICENSE-other.md`). Adds `posix` (MIT) | Yes; keep both license files when redistributing |
 | `cryptography` | Apache-2.0 | Yes; keep its license text when redistributing |
 | `web_socket_channel` | BSD-3-Clause | Yes |
 | `test` (development only) | BSD-3-Clause | Yes; not shipped in the app |

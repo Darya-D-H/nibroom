@@ -1,6 +1,6 @@
 # Q10: Persistence
 
-**Status:** Draft. Not decided yet; the spike comes next.
+**Status:** Draft. The four choices at the end are decided. The spike comes next.
 **Builds on:** [ADR-002](../adr/ADR-002-board-identity-and-keys.md) (`boardId`, `K_b`), [ADR-003](../adr/ADR-003-host-migration.md) (every device keeps its own copy), [ADR-004](../adr/ADR-004-crdt.md) (Loro fork `v0.1.2`), [ADR-005](../adr/ADR-005-element-model.md) (hidden deletes, sizes). Becomes ADR-007.
 
 **Labels:** *measured* means tried on one Windows desktop, with throwaway code or in the Q5 spike. *Calculated* means worked out from those numbers. Everything else is design, and the [spike](#k-spike-plan) has to prove it.
@@ -26,7 +26,9 @@
 Both came out of the measurements. In both cases, nothing reports an error.
 
 1. **Never save or reuse Loro's peer id.** Every time a board opens, it gets a new random one, which is Loro's default. Measured: a device lost its last save, reopened with the same peer id, and drew something else. After a full sync, one board had the new element and the other had the lost one. **Both believed they were equal, and further syncing won't fix it.** With a new peer id, both elements arrive everywhere.
-2. **Never compact while edits are waiting for a missing one.** If a damaged row is skipped, Loro holds back later edits that depend on it. Those edits are **not** in its exports. Measured: with 1 of 20 rows missing, 5 of 10 elements were held back. A compacted copy didn't contain them, and adding the missing row later didn't bring them back.
+
+   It also protects undo. Measured: with the **same** peer id after a restart, one undo removed the only element on the board, created in the earlier session, although Loro reported zero undo steps.
+2. **Never compact past a gap.** If a damaged row is skipped, Loro holds back later edits that depend on it. Those edits are **not** in its exports. Measured: with 1 of 20 rows missing, 5 of 10 elements were held back. A compacted copy didn't contain them, and adding the missing row later didn't bring them back. [How the app finds a gap](#finding-a-gap).
 
 ## A. Schema
 
@@ -39,22 +41,24 @@ CREATE TABLE boards (
   board_key   BLOB NOT NULL,      -- K_b
   key_id      BLOB NOT NULL,
   opened_at   INTEGER NOT NULL,   -- for the board list only
-  opening     INTEGER NOT NULL DEFAULT 0
+  opening     INTEGER NOT NULL DEFAULT 0,
+  last_seq    INTEGER NOT NULL DEFAULT 0  -- the newest update saved
 );
 
 CREATE TABLE updates (
-  id        INTEGER PRIMARY KEY AUTOINCREMENT,
   board_id  BLOB NOT NULL REFERENCES boards ON DELETE CASCADE,
-  more      INTEGER NOT NULL,     -- 1: continues in the next row
-  data      BLOB NOT NULL
+  seq       INTEGER NOT NULL,     -- 1, 2, 3, ... per board, no gaps
+  part      INTEGER NOT NULL,
+  ops       TEXT NOT NULL,        -- which Loro edits are inside
+  data      BLOB NOT NULL,
+  PRIMARY KEY (board_id, seq, part)
 );
-CREATE INDEX updates_by_board ON updates (board_id, id);
 
 CREATE TABLE snapshots (
   board_id  BLOB NOT NULL REFERENCES boards ON DELETE CASCADE,
   number    INTEGER NOT NULL,     -- 1, 2, 3, ...
   part      INTEGER NOT NULL,
-  upto      INTEGER NOT NULL,     -- contains every update up to this id
+  upto      INTEGER NOT NULL,     -- contains every update up to this seq
   data      BLOB NOT NULL,
   PRIMARY KEY (board_id, number, part)
 );
@@ -63,7 +67,7 @@ CREATE TABLE snapshots (
 `PRAGMA foreign_keys` must be switched on for every connection; SQLite ignores the rules otherwise. `PRAGMA user_version` holds the version of the schema.
 
 - **No row is larger than 512 KB.** Bigger data is split over several rows, written in one transaction. The makers of `sqflite` report a read limit of [about 1 MB per row](https://github.com/tekartik/sqflite/blob/master/sqflite/doc/handling_errors.md) on Android and iOS. A 10 MB snapshot would be written without an error and then couldn't be read.
-- **`AUTOINCREMENT` is required.** Without it, SQLite can use the id of a deleted row again (measured). Example: import board A, delete board B, then edit A. The edit could get an id below A's `upto`, and be ignored on the next start.
+- **`seq` counts per board and is never used twice.** `last_seq` changes in the same transaction as the row. A counter based on the remaining rows could go back after compaction. A new edit would then get a number below `upto`, and be ignored on the next start.
 - **No `sessions` table.** A session is one hosting run (ADR-002), and nothing reads old ones. The v0.3 audit log can add its own table.
 - **No index for "which updates has a peer seen?"** Loro answers that from the open board. For a member missing 100 strokes, it takes 1 ms at 50,000 elements (measured). Tracking it per peer in SQL would repeat this work, and could be wrong.
 - **No `assets` table in v0.1.** Images come in v0.2, and adding a table then is easy. See [G](#g-images-v02).
@@ -121,7 +125,7 @@ Compacting writes a new snapshot and deletes the rows it replaces.
 
 **One transaction does it all:**
 
-1. Insert the new snapshot. `upto` is the last saved update.
+1. Insert the new snapshot. `upto` is the last update before the first gap.
 2. Delete all snapshots except the new one and the one before it.
 3. Delete the updates that the **older** remaining snapshot contains.
 
@@ -134,6 +138,30 @@ The updates since the older snapshot stay, so that one can also rebuild the comp
 | Database after several snapshots, with SQLite's own log | 43 MB | 214 MB |
 
 The export happens during a pause, but 146 ms can be felt if someone starts drawing at that moment. The spike should measure phones as soon as there is a Flutter build.
+
+### Finding a gap
+
+Loro alone can't tell: it doesn't know what was in a row that is damaged or missing. So we keep our own account:
+
+- **`seq`** shows that a row is missing: the numbers since the last snapshot must run without a hole up to `boards.last_seq`.
+- **`ops`** says which edits a row holds, as Loro reported them when it was saved: peer id, first, and last number. It is stored apart from `data`, so it survives when `data` is damaged.
+
+**A row is covered** when the open board's version includes all its `ops`. Compaction goes up to the last row before the first one that is missing or not covered. If that is no further than the last snapshot, it doesn't run.
+
+This one check covers every case, because it asks the question that matters: is everything I'm about to delete really in the snapshot?
+
+| Case | What happens |
+|---|---|
+| Damaged row | Not covered. Compaction stops before it. A sync brings the edits, the row counts as covered, and compaction continues |
+| Later rows that depend on it | Loro holds them back, so they aren't covered either. The same sync releases them |
+| Missing row | A hole. Nobody knows what was in it. After a **complete sync with a member**, and if all later rows are covered, the app fills the hole with an empty row and continues |
+| Edits that no member has | Stay uncovered, and compaction stays stopped. The rows are kept, in case a member who is offline has them. The board works and can be copied; it just grows |
+
+*Complete sync* means: both sides exchanged version vectors, and neither lacks anything the other has.
+
+**Rejected:**
+- **A "sync complete" marker from the host, alone.** The host can't have an edit that never left this device. It would allow compaction exactly when our own edits are held back. We use it only to close a hole.
+- **Confirmation from every member.** There is no member list, and one lost phone would block it forever.
 
 **A member who was away for months** sends their version vector and gets the difference, as always. The history is complete on every device.
 
@@ -193,10 +221,10 @@ The last row could become a safe v0.2 design, because no edit is lost. It needs 
 | Text in one element | | 10,000 characters |
 | Image (v0.2) | | 10 MB and 40 megapixels |
 
-- **At the warning:** "This board is getting large", with a "Save a copy" button.
+- **At the warning:** a visible message, "This board is getting large", with a **Save a copy** button. "Save a copy" is also in the board menu, not hidden in settings.
 - **At the stop:** moving, deleting, and exporting still work. **Edits from others are still accepted and saved.** Refusing them would split the board, because two people can pass the limit together while offline.
-- **At 200 MB, stop syncing** and say so. Otherwise, a hostile member could fill every disk. What is saved stays, and can be exported.
-- **Why 100 MB:** 100,000 elements take 3.2 s to load and 1.2 GB of memory (measured, Q5). A phone will probably not manage that. **We haven't measured phones, so treat these limits as provisional.**
+- **At 200 MB, stop syncing, and never silently.** From then on, this board differs from the others. The app shows, for as long as the board is open: **"This board is too large to sync on this device"**, with **Save a copy**. Without this limit, a hostile member could fill every disk. What is saved stays, and can be exported.
+- **Why 100 MB:** 100,000 elements take 3.2 s to load and 1.2 GB of memory (measured, Q5). A phone will probably not manage that. **We haven't measured phones, so these limits are provisional. Revisit them after testing phones.**
 
 ## G. Images (v0.2)
 
@@ -222,7 +250,7 @@ assets/<sha256>    from v0.2
 - `K_b` is never in it. Deleted content and the history are. The export dialog must say so, and offer "Save a copy" as the clean alternative.
 - `format` is the version of the file layout. `meta.schema` inside the board is the version of the content (ADR-005). They change separately.
 - **Writing:** temporary file in the same folder, flush, rename. A crash never leaves half a file under the real name.
-- Reading a zip needs a package, probably `archive`. ADR-007 must check its license first.
+- Reading a zip needs a package: `archive` (MIT, [checked](../adr/ADR-001-stack.md#dependency-licenses)).
 
 **A `.nibroom` file can come from anyone.** Checks, in this order; the first failure stops with a clear message:
 
@@ -259,13 +287,21 @@ Loro detects damage by itself. Of 4,000 exports with one flipped bit, it refused
 | Problem | Result |
 |---|---|
 | Newest snapshot damaged | The previous one plus its updates gives the complete board |
-| One update damaged | The board opens, and says that something is missing. Later edits that depend on it are held back. **Rule 2 applies: don't compact.** The next sync with any member fills the gap |
+| One update damaged | The board opens, and says that something is missing. Later edits that depend on it are held back. **Rule 2 applies: compaction stops there.** The next sync with a member who has the edits fills the gap |
 | A damaged own edit that nobody else has | Lost, with the later edits that depend on it. The message must say so |
 | Both snapshots damaged | `K_b` is still there, so the next sync brings the whole board |
 | `opening` is still 1 at the start | The last attempt probably crashed, and some crashes can't be caught (ADR-005). Don't open the board automatically. Offer the previous snapshot without later updates, as a separate copy |
 | The database can't be opened | Rename it, start a new one, and say so. Other members still have the boards, but `K_b` is lost, so joining needs approval again |
 
 **A new update that fails to import** is never saved or forwarded, and its connection is closed (ADR-004). Skipping is only for rows we saved ourselves.
+
+### Undo after a restart
+
+**Undo doesn't survive closing the app, with or without a new peer id.** Loro keeps the undo steps only in memory. Measured: after reopening with a new peer id, there are zero steps, and undo does nothing. New edits can be undone as usual.
+
+So the new peer id takes nothing away. It makes undo safe, because the old id lets one undo remove a whole session (rule 1). Losing the connection is different: the board stays open, the peer id stays, and undo still works (Q5).
+
+**Documented limitation for v0.1.** Undo that survives a restart would need our own saved list of steps.
 
 **Only one running app may use the database.** The app holds an exclusive lock. A second one shows "Nibroom is already open".
 
@@ -286,7 +322,7 @@ Rule 1 also describes an attack. A hostile member can send two people different 
 
 ## K. Spike plan
 
-A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses `sqflite_common_ffi`, which runs without Flutter. That package needs its license checked first.
+A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses `sqflite_common_ffi`, which runs without Flutter. Its license and that of `archive` are fine ([ADR-001](../adr/ADR-001-stack.md#dependency-licenses)).
 
 | # | Test | Passes when |
 |---|---|---|
@@ -295,32 +331,31 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 | 3 | A member with a version from before three compactions, and with offline edits | Both boards equal |
 | 4 | Deleted elements pile up | Size recorded. "Save a copy" holds only visible content, and the deleted text isn't in the file |
 | 5 | Damaged snapshot: one bit, cut short, or a missing part | The previous one gives the complete board |
-| 6 | Damaged update in the middle | The board opens and reports it, doesn't compact, and is complete after a sync |
+| 6 | Damaged update, and a missing `seq`: compact, sync, compact again | Compaction holds before the gap, loses nothing, and continues after the sync |
 | 7 | **Kill the process** 200 times at random moments while it saves and compacts | Every edit reported as saved is there. The database is never damaged |
-| 8 | Lose the last save, reopen, draw, sync | Both boards equal (rule 1) |
+| 8 | Lose the last save, reopen, draw, sync. Undo after reopening | Both boards equal (rule 1). Undo leaves earlier sessions alone |
 | 9 | `.nibroom`: round trip, merge, separate copy. Then delete another board, edit, and reload | Same board, no duplicates, no `K_b` in the file, and the last edit is there |
 | 10 | Hostile `.nibroom`: zip bomb, false sizes, `../` names, damaged data, newer format, nested values | Refused with a reason, database unchanged |
 | 11 | JSON round trip | New `boardId`, same visible board |
 | 12 | A crash that can't be caught while opening | The next start offers the previous version |
 | 13 | A full disk | An error is shown, nothing saved earlier is lost |
 | 14 | Times and sizes at 10,000 and 50,000 | Load under 1 second |
-| 15 | Images: store, share between two boards, delete one board, kill during a write | The file stays while a board uses it |
+| 15 | Limits: warn, stop adding, stop syncing, with small numbers | Each one is reported, none is silent |
+| 16 | The `asset` field | Two elements with one hash keep one reference each; no bytes are sent |
 
-**Mutation checks:** reuse the peer id (8 must fail), compact with held-back edits (6 must fail), leave out `AUTOINCREMENT` (9 must fail), delete old rows in a separate transaction before writing the snapshot (7 must fail).
+**Mutation checks:** reuse the peer id (8 must fail), compact past a gap (6 must fail), count `seq` from the remaining rows (9 must fail), delete old rows in a separate transaction before writing the snapshot (7 must fail).
 
 **Blockers:** lost data, unnoticed damage, a failed sync after compaction, a failed recovery.
 **Warnings:** a missed speed target, documented edge cases.
 
 **It won't prove:** phones, a real power cut (killing a process doesn't lose what the system has already accepted), or a damaged disk.
 
-**Suggested cut:** test 15 covers v0.2 only. I would leave it for the image work.
+## Decided on 2026-12-26
 
-## Choices for you
-
-1. **Clean up deleted elements in v0.2, not v0.1.** Recommended. Until then, "Save a copy" is the only way to shrink a board.
-2. **"Save a copy" contains only what is visible:** no history and no deleted content. Recommended. It is one feature for privacy and size. The cost: everyone joins the copy again.
-3. **Limits: warn at 50 MB, stop adding at 100 MB.** Recommended, provisional until we measure phones.
-4. **Leave the image test out of the spike.** Recommended.
+1. **Clean up deleted elements in v0.2, not v0.1.** Until then, "Save a copy" is the only way to shrink a board.
+2. **"Save a copy" contains only what is visible:** no history and no deleted content. It is one feature for privacy and size. The cost: everyone joins the copy again.
+3. **Limits: warn at 50 MB, stop adding at 100 MB, stop syncing at 200 MB.** Provisional until we measure phones.
+4. **No image test in the spike.** It checks only the `asset` field.
 
 ## If accepted, Turn 4 changes
 
