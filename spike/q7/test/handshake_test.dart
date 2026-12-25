@@ -374,4 +374,42 @@ void main() {
       refused('bad frame'),
     );
   });
+
+  test('8 a member kicked during their own handshake is not admitted', () async {
+    final newKey = randomBytes(32);
+    var admitted = false;
+    final host = Host(
+      boardId: boardId,
+      boardKey: boardKey,
+      qrSecret: randomBytes(16),
+      signingKey: await Ed25519().newKeyPair(),
+      pin: '123456',
+      lines: {'a'},
+      onEvent: (_) {},
+      onMember: (_, _) async => admitted = true,
+    );
+    final server = await host.listen();
+    addTearDown(() => server.close(force: true));
+    // Replaces the key just before the joiner's first encrypted frame arrives.
+    final (via, _) = await proxy(Uri.parse('ws://127.0.0.1:${server.port}'), (
+      fromJoiner,
+      f,
+    ) {
+      if (fromJoiner && f is List<int>) host.boardKey = newKey;
+      return [f];
+    });
+    Session? session;
+    try {
+      session = await join(
+        via,
+        mode: 'member',
+        secret: boardKey,
+        boardId: boardId,
+        name: 'Eve',
+      );
+      await session.closed;
+    } on Refused catch (_) {}
+    expect(admitted, isFalse);
+    expect(session?.boardKey, isNot(newKey));
+  });
 }

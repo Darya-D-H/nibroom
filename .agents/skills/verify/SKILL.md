@@ -31,6 +31,19 @@ dart test
 
 `dart analyze` must report no issues. `dart test` checks the published CPace values, then starts host processes and joins them over loopback.
 
+### Q3 host migration spike
+Run from `spike/q3`:
+
+```
+dart pub get
+dart analyze
+dart test
+```
+
+It takes about a minute. It builds `build/node.exe`, runs every device as its own process, and prints how long finding the host behind 500 fakes took (must be under 30 seconds). It has only been run on Windows.
+
+It uses the code in `spike/q7`, so run both suites after changing the handshake.
+
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
 

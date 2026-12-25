@@ -35,10 +35,24 @@ All are in `spike/q7/test/`.
 6. A QR join with the wrong host signing key is refused
 7. An altered or replayed frame closes the connection
 
+### The seven Q3 spike tests
+All are in `spike/q3/test/`.
+1. The host dies: nobody takes over until a person taps, and no line is lost
+2. A frozen host is replaced, then gives way when it wakes
+3. Two members host at the same moment, 20 times: one is left
+4. A lying member can't push a settled host aside
+5. Three settled hosts stay linked, share lines, and don't loop
+6. Kicking while linked drops the link and keeps the new key inside
+7. The real host is found behind 500 fakes in under 30 seconds
+
+### Fake network
+The `Network` class in the Q3 test stands in for mDNS. It can split devices into groups, and it keeps listing dead hosts, as mDNS caches do.
+
 ### Convergence property test (not written yet)
 Apply the same random edits to several documents in different orders, then check that the final states are identical. First needed for the CRDT spike.
 
 ## Anti-patterns
+- Testing loops with two hosts: two linked hosts form a line, which can't loop. Use three.
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
 
 ## Decisions that affect this

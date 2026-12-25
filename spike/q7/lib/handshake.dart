@@ -61,14 +61,14 @@ List<int> _signedBytes(
 ) => lv([ascii.encode('$_version host-signature'), sid, ci, ya, yb]);
 
 /// Plain JSON until [secure] is called, AES-256-GCM frames after that.
-class _Channel {
+class Channel {
   final WebSocket ws;
   final StreamIterator<dynamic> _in;
   late SecretKey _sendKey, _receiveKey;
   var _sent = 0, _received = 0;
   Future<void> _lastSend = Future.value();
 
-  _Channel(this.ws) : _in = StreamIterator(ws);
+  Channel(this.ws) : _in = StreamIterator(ws);
 
   void sendPlain(Map<String, Object?> m) => ws.add(jsonEncode(m));
 
@@ -138,11 +138,15 @@ List<int> _bytes(Map<String, dynamic> m, String field, int length) {
 // --- Host
 
 class Host {
-  final List<int> boardId, boardKey, qrSecret;
+  final List<int> boardId, qrSecret;
+  List<int> boardKey;
   final SimpleKeyPair signingKey;
-  final sessionId = randomBytes(16);
+  final List<int> sessionId;
   final Set<String> lines; // stands in for the CRDT: merging is set union
   final void Function(Map<String, Object?>) onEvent;
+
+  /// Takes over an admitted connection. Without it, the host only collects lines.
+  final Future<void> Function(Channel channel, String name)? onMember;
   String pin;
   var _pinFailures = 0;
   var _nextRequest = 0;
@@ -156,7 +160,9 @@ class Host {
     required this.pin,
     required this.lines,
     required this.onEvent,
-  });
+    this.onMember,
+    List<int>? sessionId,
+  }) : sessionId = sessionId ?? randomBytes(16);
 
   bool get _paused => _pinFailures >= maxPinFailures;
 
@@ -174,9 +180,13 @@ class Host {
   }
 
   Future<void> _serve(WebSocket ws) async {
-    final channel = _Channel(ws);
+    final channel = Channel(ws);
     try {
-      await _handshake(channel);
+      final key = boardKey;
+      final name = await _handshake(channel, key);
+      // Someone kicked during their own handshake must not slip through.
+      if (!identical(key, boardKey)) throw Refused('key changed');
+      if (onMember != null) return await onMember!(channel, name);
       while (true) {
         lines.addAll(((await channel.read())['lines'] as List).cast());
         onEvent({
@@ -191,12 +201,12 @@ class Host {
     }
   }
 
-  Never _refuse(_Channel c, String reason) {
+  Never _refuse(Channel c, String reason) {
     c.sendPlain({'t': 'refused', 'reason': reason});
     throw Refused(reason);
   }
 
-  Future<void> _handshake(_Channel c) async {
+  Future<String> _handshake(Channel c, List<int> boardKey) async {
     final hello = await c.readPlain('hello');
     if (hello['version'] != _version) _refuse(c, 'version');
     final mode = hello['mode'] as String;
@@ -278,27 +288,34 @@ class Host {
       'key': base64.encode(boardKey),
       'lines': [...lines],
     });
+    return name;
   }
 }
 
 // --- Joiner
 
 class Session {
-  final _Channel _channel;
-  final List<int> boardId, boardKey;
+  final Channel channel;
+  final List<int> boardId, boardKey, hostSession;
   final Set<String> lines;
-  Session._(this._channel, this.boardId, this.boardKey, this.lines);
+  Session._(
+    this.channel,
+    this.boardId,
+    this.boardKey,
+    this.hostSession,
+    this.lines,
+  );
 
   Future<void> sendLines(Iterable<String> more) {
     lines.addAll(more);
-    return _channel.send({
+    return channel.send({
       'lines': [...more],
     });
   }
 
   /// Completes when the host closes the connection.
-  Future<void> get closed => _channel._in.moveNext();
-  Future<void> close() => _channel.ws.close();
+  Future<void> get closed => channel._in.moveNext();
+  Future<void> close() => channel.ws.close();
 }
 
 /// [boardId] is required in member mode; [sessionId] and [hostKey] come from
@@ -312,76 +329,117 @@ Future<Session> join(
   List<int>? sessionId,
   SimplePublicKey? hostKey,
   Set<String> lines = const {},
-}) async {
+  Duration? deadline,
+}) {
   if (mode == 'member' && boardId == null) throw ArgumentError('boardId');
   if (mode == 'qr' && (sessionId == null || hostKey == null))
     throw ArgumentError('qr');
-  final ws = await WebSocket.connect('$uri');
-  final c = _Channel(ws);
-  try {
-    final nonceJ = randomBytes(16);
-    final keyId = mode == 'member' ? await keyIdOf(secret) : const <int>[];
-    c.sendPlain({
-      't': 'hello',
-      'version': _version,
-      'mode': mode,
-      'nonce': base64.encode(nonceJ),
-      if (mode == 'member') 'keyId': base64.encode(keyId),
-    });
-    final ready = await c.readPlain('ready');
-    final hostBoard = _bytes(ready, 'boardId', 16);
-    final hostSession = _bytes(ready, 'sessionId', 16);
-    if (boardId != null && !sameBytes(boardId, hostBoard))
-      throw Refused('other board');
-    if (sessionId != null && !sameBytes(sessionId, hostSession))
-      throw Refused('other session');
-    final sid = [...nonceJ, ..._bytes(ready, 'nonce', 16)];
-    final ci = _ci(mode, hostBoard, hostSession, keyId);
-
-    final scalar = randomBytes(32);
-    final ya = await scalarMult(scalar, await generator(secret, ci, sid));
-    c.sendPlain({'t': 'share', 'y': base64.encode(ya)});
-    final yb = _bytes(await c.readPlain('share'), 'y', 32);
-    final isk = await deriveIsk(
-      scalar: scalar,
-      peerShare: yb,
-      sid: sid,
-      transcript: lv([ya, _adJoiner, yb, _adHost]),
-    );
-    c.sendPlain({
-      't': 'confirm',
-      'tag': base64.encode(await confirmTag(isk, sid, ya, _adJoiner)),
-    });
-
-    final confirm = await c.readPlain('confirm');
-    if (!sameBytes(
-      _bytes(confirm, 'tag', 64),
-      await confirmTag(isk, sid, yb, _adHost),
-    )) {
-      throw Refused('host proof failed');
+  final client = HttpClient();
+  WebSocket? ws;
+  final session = () async {
+    ws = await WebSocket.connect('$uri', customClient: client);
+    try {
+      return await _join(
+        ws!,
+        mode,
+        secret,
+        name,
+        boardId,
+        sessionId,
+        hostKey,
+        lines,
+      );
+    } catch (_) {
+      ws!.close().ignore();
+      rethrow;
     }
-    if (mode == 'qr' &&
-        !await Ed25519().verify(
-          _signedBytes(sid, ci, ya, yb),
-          signature: Signature(
-            _bytes(confirm, 'signature', 64),
-            publicKey: hostKey!,
-          ),
-        )) {
-      throw Refused('host signature failed');
-    }
-    await c.secure(isk, sid, joiner: true);
+  }();
+  if (deadline == null) return session;
+  // One limit for the whole attempt, so a slow fake can't stretch it message by message.
+  return session.timeout(
+    deadline,
+    onTimeout: () {
+      client.close(force: true);
+      ws?.close().ignore();
+      throw Refused('timeout');
+    },
+  );
+}
 
-    await c.send({'t': 'join', 'name': name});
-    final welcome = await c.read();
-    if (welcome['t'] != 'welcome') throw Refused('denied');
-    final session = Session._(c, hostBoard, _bytes(welcome, 'key', 32), {
-      ...(welcome['lines'] as List).cast<String>(),
-    });
-    if (mode == 'member') await session.sendLines(lines);
-    return session;
-  } catch (_) {
-    await ws.close();
-    rethrow;
+Future<Session> _join(
+  WebSocket ws,
+  String mode,
+  List<int> secret,
+  String name,
+  List<int>? boardId,
+  List<int>? sessionId,
+  SimplePublicKey? hostKey,
+  Set<String> lines,
+) async {
+  final c = Channel(ws);
+  final nonceJ = randomBytes(16);
+  final keyId = mode == 'member' ? await keyIdOf(secret) : const <int>[];
+  c.sendPlain({
+    't': 'hello',
+    'version': _version,
+    'mode': mode,
+    'nonce': base64.encode(nonceJ),
+    if (mode == 'member') 'keyId': base64.encode(keyId),
+  });
+  final ready = await c.readPlain('ready');
+  final hostBoard = _bytes(ready, 'boardId', 16);
+  final hostSession = _bytes(ready, 'sessionId', 16);
+  if (boardId != null && !sameBytes(boardId, hostBoard))
+    throw Refused('other board');
+  if (sessionId != null && !sameBytes(sessionId, hostSession))
+    throw Refused('other session');
+  final sid = [...nonceJ, ..._bytes(ready, 'nonce', 16)];
+  final ci = _ci(mode, hostBoard, hostSession, keyId);
+
+  final scalar = randomBytes(32);
+  final ya = await scalarMult(scalar, await generator(secret, ci, sid));
+  c.sendPlain({'t': 'share', 'y': base64.encode(ya)});
+  final yb = _bytes(await c.readPlain('share'), 'y', 32);
+  final isk = await deriveIsk(
+    scalar: scalar,
+    peerShare: yb,
+    sid: sid,
+    transcript: lv([ya, _adJoiner, yb, _adHost]),
+  );
+  c.sendPlain({
+    't': 'confirm',
+    'tag': base64.encode(await confirmTag(isk, sid, ya, _adJoiner)),
+  });
+
+  final confirm = await c.readPlain('confirm');
+  if (!sameBytes(
+    _bytes(confirm, 'tag', 64),
+    await confirmTag(isk, sid, yb, _adHost),
+  )) {
+    throw Refused('host proof failed');
   }
+  if (mode == 'qr' &&
+      !await Ed25519().verify(
+        _signedBytes(sid, ci, ya, yb),
+        signature: Signature(
+          _bytes(confirm, 'signature', 64),
+          publicKey: hostKey!,
+        ),
+      )) {
+    throw Refused('host signature failed');
+  }
+  await c.secure(isk, sid, joiner: true);
+
+  await c.send({'t': 'join', 'name': name});
+  final welcome = await c.read();
+  if (welcome['t'] != 'welcome') throw Refused('denied');
+  final session = Session._(
+    c,
+    hostBoard,
+    _bytes(welcome, 'key', 32),
+    hostSession,
+    {...(welcome['lines'] as List).cast<String>()},
+  );
+  if (mode == 'member') await session.sendLines(lines);
+  return session;
 }

@@ -1,0 +1,11 @@
+name: q3_spike
+description: Throwaway proof of Q3 host migration. Not for release.
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  cryptography: ^2.9.0
+  q7_spike:
+    path: ../q7
+dev_dependencies:
+  test: ^1.25.0
