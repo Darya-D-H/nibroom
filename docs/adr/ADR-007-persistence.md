@@ -1,7 +1,7 @@
 # ADR-007: Persistence
 
 **Status:** Accepted. The Q10 spike passed: 65 of 65 tests.
-**Date:** 2026-12-26
+**Date:** 2026-12-26. Amended the same day: [memory and the size limits](#amendment-memory-and-the-size-limits).
 
 ## Context
 Every member keeps a full copy of the board (ADR-003), and nobody can fetch lost work from a server. So a device must not lose saved edits when the app crashes, the power fails, or part of the file is damaged. Boards also only grow, because deleting hides an element (ADR-005).
@@ -63,6 +63,19 @@ There is no `sessions` table, because nothing reads it. No row is larger than 51
 | 100 MB | Adds no new elements on this device. Edits from others are still accepted |
 | 200 MB | Stops syncing and says so: "This board is too large to sync on this device" |
 
+### Amendment: memory and the size limits
+
+The limits above were set against file size, **not memory**. The Q4 spike showed that memory is several times larger, so a phone may run out before a limit is reached.
+
+| Board | Memory | |
+|---|---|---|
+| 50,000 strokes, 53 MB | **333 MB** after opening, **633 MB** after reading every element | Measured in Q5, whole program |
+| 40 MB of edits made on the host | About **300 MB** more than before, in runs from 150 to 370 MB | Measured in Q4 |
+| 50 MB | About 375 MB | Calculated: 7.5 times, from the Q4 row. The Q5 row shows that it can be more |
+| 100 MB | About 750 MB | Calculated the same way. In Q5, a board of 107 MB took 666 MB after opening and 1,245 MB after reading (measured) |
+
+**The limits stay for now. Revisit them after testing phones.** The 100 MB and 200 MB limits may need to come down, and the warning at 50 MB may come too late on a phone. All figures are from one Windows desktop.
+
 **Images (v0.2):** files named by SHA-256, stored once per device. A device downloads an image as soon as its element appears, not on scrolling (ADR-003).
 
 **Import and export:** `.nibroom` keeps the `boardId` and holds the Loro state and images, never the board key. A JSON import gets a new `boardId` (ADR-002).
@@ -109,7 +122,7 @@ Six rules were broken on purpose, one at a time. Tests failed each time.
 - **50,000 elements are at or over the 1 second target,** depending on what else the computer is doing. The target is provisional too.
 - **At 200 MB, boards drift apart,** because edits no longer sync. The message must stay visible while the board is open. Never refuse silently.
 - **The limits come from a Windows desktop.** Revisit them after testing phones.
-- **A hostile member can still make boards differ silently,** by sending two people different edits under the same peer id and number. This follows from the peer id test; the attack itself is not tested. ADR-006 (transport, planned) should compare a hash of the board when versions are equal.
+- **A hostile member can still make boards differ silently,** by sending two people different edits under the same peer id and number. This follows from the peer id test; the attack itself is not tested. [ADR-006](ADR-006-transport.md) now compares a hash of the board when versions are equal.
 - **`sqflite` resets the version of newer databases.** The app must always pass `onDowngrade` and refuse.
 - **JSON export:** if a board contains a hostile element, its JSON may be refused on import. Use `.nibroom` to move a board.
 - **No member has the edits of a damaged row:** those edits are lost. Compaction then waits forever, and the board grows until someone saves a copy.

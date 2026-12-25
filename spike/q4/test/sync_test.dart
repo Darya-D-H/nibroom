@@ -235,6 +235,50 @@ void main() {
     expect(sent, lessThan(size * 1.5));
   });
 
+  test('many edits from one member arrive once, not again and again', () async {
+    const slow = Limits(
+      bytes: 400000,
+      burstBytes: 100000,
+      waitingUpdates: 100000,
+    );
+    final h = net.add('host', limits: slow), a = net.add('A', limits: slow);
+    await h.node.host();
+    await join_(a, h);
+    final link = h.node.links.single, before = link.bytesIn;
+    for (var i = 0; i < 200; i++) {
+      final r = Random(i);
+      a.node.edit(
+        (b) => b.create('rect', {
+          'fill': [for (var k = 0; k < 1000; k++) r.nextInt(1 << 32)].join(),
+        }),
+      );
+      await pause(5);
+    }
+    await until('arrived', () => h.hash == a.hash, seconds: 25);
+    final sent = link.bytesIn - before, size = a.node.board.updates().length;
+    print('MEASURED 200 edits of $size bytes: $sent bytes sent');
+    expect(sent, lessThan(size * 1.5));
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
+  test('a first sync may take longer than the time to prove', () async {
+    const slow = Limits(bytes: 200000, burstBytes: 100000);
+    final h = net.add('host', limits: slow), a = net.add('A', limits: slow);
+    for (var i = 0; i < 100; i++) {
+      final r = Random(i);
+      a.node.edit(
+        (b) => b.create('rect', {
+          'fill': [for (var k = 0; k < 1000; k++) r.nextInt(1 << 32)].join(),
+        }),
+      );
+    }
+    await h.node.host();
+    final clock = Stopwatch()..start();
+    await join_(a, h);
+    await until('arrived', () => h.hash == a.hash, seconds: 20);
+    expect(clock.elapsed, greaterThan(h.node.timing.prove), reason: 'control');
+    expect(h.count('closed'), 0);
+  });
+
   test('random sessions never raise a false alarm', () async {
     var checks = 0;
     // SEED=40 runs the next 40, and so on.

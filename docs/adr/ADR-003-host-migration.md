@@ -46,6 +46,16 @@ The attacker knows the protocol, can use the network, and may be an approved mem
 - Kicking while linked drops the link. The new `K_b` goes only to the kicking host's own members.
 - **Invariant:** replacing `K_b` must complete before any new connection is admitted. A connection whose handshake began under the old key is closed and never receives the new one.
 
+**Two ways out (amended 2026-12-26, [ADR-006](ADR-006-transport.md))**
+
+| | Host with a new key | Save a copy |
+|---|---|---|
+| Use it to | Leave a rogue host | Repair boards that differ |
+| `boardId` | Stays | New |
+| `K_b` | New, so the rogue host is kept out of future traffic | New |
+| Boards that differ | **Still differ** | Repaired: a new board from your own view |
+| The others | Must be approved again | Must join the new board and be approved |
+
 **What is not kept**
 - No member list. `K_b` is membership; the host knows only its current connections, for the presence sidebar.
 - No handover of snapshots. A new host starts from its own copy (ADR-007).
@@ -64,8 +74,8 @@ The attacker knows the protocol, can use the network, and may be an approved mem
 
 **Risks**
 - **Kicked members keep the old `K_b`.** Kicking does not immediately protect members who were offline during the kick. If the kicked member hosts the board, those members trust them and sync their work. Nothing prevents this yet; a planned warning appears only once they meet a host with the new key. Revisit before kicking ships in v0.2.
-- **A member who hosts after a real failure can stall or hide edits.** The way out is **Host with a new key**.
-- **Not built yet:** **Host with a new key**, the warning about two different keys, the 10-second wait before the offer, and, from ADR-002, the 60-second limit on unproven connections and the cap of 5 pending approvals.
+- **A member who hosts after a real failure can stall or hide edits.** The way out is **Host with a new key**, or **Save a copy** if boards already differ.
+- **Not built yet:** **Host with a new key**, the warning about two different keys, and the 10-second wait before the offer.
 - **Fake advertisements** slow the search but can't stop it. Measured: 10.5 seconds with 500 fakes and the real host tried last. Calculated for fakes that never answer: about 16 seconds for 500 and 31 for 1,000.
 - **Slow hosts:** 30 members reconnecting at once each got in within 130 ms on a desktop, over loopback. A phone will be slower.
 - **Images** that only one device had are missing until that device returns. Downloading images when they appear makes this less likely (`nibroom-crdt`).

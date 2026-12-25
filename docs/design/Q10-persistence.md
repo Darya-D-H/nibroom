@@ -416,11 +416,11 @@ Phones, `sqflite` on Android and iOS (the spike used the desktop version), a rea
 
 1. **Clean up deleted elements in v0.2, not v0.1.** Until then, "Save a copy" is the only way to shrink a board.
 2. **"Save a copy" contains only what is visible:** no history and no deleted content. It is one feature for privacy and size. The cost: everyone joins the copy again.
-3. **Limits: warn at 50 MB, stop adding at 100 MB, stop syncing at 200 MB.** Provisional until we measure phones.
+3. **Limits: warn at 50 MB, stop adding at 100 MB, stop syncing at 200 MB.** Provisional until we measure phones. They count file size; memory is several times larger ([ADR-007](../adr/ADR-007-persistence.md#amendment-memory-and-the-size-limits)).
 4. **No image test in the spike.** It checks only the `asset` field.
 
 ## Changes made in Turn 4
 
 - **Spec:** 2.4, 2.6, 3.5, 3.6, 3.7, and 4.2. **ADR-001:** the build-time download.
 - **Skills:** `nibroom-crdt`, `nibroom-security`, `nibroom-testing`, `verify`, `nibroom-architecture`.
-- **Still open for ADR-006:** compare a hash of the board when two members have the same version, to notice boards that differ.
+- **Settled in [ADR-006](../adr/ADR-006-transport.md):** members compare a hash of the board with the host when both have the same version.

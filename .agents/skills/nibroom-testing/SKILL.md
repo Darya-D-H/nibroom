@@ -91,7 +91,21 @@ Mutation checks: `BREAK=peer`, `gap`, `seq`, `keep`, `abort`, and `order` each b
 
 Times and sizes: `bin/size.dart`, not part of `dart test`.
 
+### The Q4 spike tests
+All are in `spike/q4/test/`: 64 tests. Keep these as regression tests in the app:
+- **Empty board:** two empty boards never raise an alarm. 320 random sessions with undo and disconnects check the same
+- **Transient mismatch:** a host that opened an old copy. Syncing fixes it, no alert
+- **Persistent mismatch:** different content under equal versions. The alert must appear
+- **Lying host:** no alert until an honest member hosts. This records a documented limitation (ADR-006), not a bug, so it is not skipped
+- **Peer ids:** C claims A's id and is refused; C sends edits as A and is disconnected; edits as an offline member get in and are reported later
+- **Flood:** the flooding member stays connected, and others' edits arrive within 0.2 s
+- **Large loads:** 40 MB from the host and from a member arrive once, and the board doesn't get stuck. These tests print the delays and don't check them against 0.2 s, because the target isn't reached yet
+- **Memory:** prints how much the host's memory grows. 40 MB of edits took about 300 MB (measured, 150 to 370 MB)
+
+Mutation checks: 16 defenses. `WITHOUT=<name>` removes one, and a test must fail: `counter`, `size`, `origin`, `queue`, `slow`, `silence`, `stuck`, `owner`, `claim`, `hash`, `eager`, `busy`, `roots`, `cap`, `again`, `patience`.
+
 ## Anti-patterns
+- Measuring a delay after a load and reporting it as the delay during it. The Q4 spike first did this: 0.57 s after, up to 4.1 s during.
 - Testing loops with two hosts: two linked hosts form a line, which can't loop. Use three.
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
 
@@ -101,6 +115,7 @@ Times and sizes: `bin/size.dart`, not part of `dart test`.
 - ADR-003: Host migration. The Q3 tests are its evidence.
 - ADR-004: CRDT library. The Q1 tests are its evidence.
 - ADR-005: Canvas element model. The Q5 tests are its evidence.
+- ADR-006: Transport and discovery. The Q4 tests are its evidence.
 - ADR-007: Persistence. The Q10 tests are its evidence.
 
 ## Open questions

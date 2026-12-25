@@ -35,12 +35,14 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 
 **Saving (ADR-007)**
 - **Always generate a fresh Loro peer id when a board opens. Never persist or reuse a peer id across opens.** After a lost save, reuse causes silent divergence: two boards become different, and both believe they're in sync. After a restart, reuse lets a single undo remove the whole earlier session.
+- The id comes from a random token that is also made fresh at each opening (`nibroom-networking`). There is no second, permanent device id.
 - Undo doesn't survive closing the app, because Loro keeps it in memory (v0.1 limitation). Don't reuse a peer id to get it back.
 - Number updates per board (`seq`), and store with each one which Loro edits it holds (`ops`).
 - **Never compact past a gap.** Compact only up to the last update before the first one that is missing, or whose edits the open board doesn't have. Loro leaves held-back edits out of its exports, so compacting past a gap loses them. Continue after a sync has brought the edits.
 - Keep the newest two verified snapshots or more, and load the newest one that works. Verified means loaded from, or read back and checked. Never delete a good snapshot in favor of a damaged one.
 - "Save a copy" makes a new `boardId`, a new `K_b`, and holds only what is visible: no history, no deleted elements. Copy elements directly, not through JSON.
 - Size limits count bytes with history: warn at 50 MB, add nothing new at 100 MB, stop syncing at 200 MB. Provisional until phones are tested.
+- **Memory is several times the board's size.** 40 MB of edits took about 300 MB more memory (measured), or 7.5 times (calculated), and the ratio varied from about 4 to 9. A 53 MB board took 333 MB after opening and 633 MB after reading every element (measured in Q5). The limits were set against file size, so they may have to come down (ADR-007).
 
 **Board data**
 - `.nibroom` stores CRDT state, not only JSON. Two copies with the same `boardId` must merge without duplicating elements.
@@ -56,6 +58,13 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - Download images when they appear, not only when they scroll into view, so that more than one device has each image. Images are not part of the CRDT state.
 - Forward an update only if it changed the local document. This is what stops loops between linked hosts. Test it with three hosts; two can't form a loop.
 
+**Comparing boards (ADR-006)**
+- Hash the content as JSON with sorted keys, without empty top-level lists and maps. Loro shows those only on devices that have read them.
+- Never hash an export: equal boards can export to different bytes.
+- Compare after each sync, and after 2 quiet seconds, at most every 30 seconds.
+- Versions differ (transient): sync, no alert. Versions equal and hashes differ (persistent): alert, because no sync will fix it.
+- `UsedOpID` on import means that two edits share an id. Treat it as a persistent mismatch.
+
 ## Patterns
 ### Opening a `.nibroom` file for a board that already exists locally
 Ask whether to merge or open a separate copy. A separate copy gets a new `boardId`.
@@ -69,6 +78,7 @@ Ask whether to merge or open a separate copy. A separate copy gets a new `boardI
 - ADR-003: Host migration
 - ADR-004: CRDT library. Loro, the fork, the upgrade policy, and MPL-2.0
 - ADR-005: Canvas element model
+- ADR-006: Transport and discovery
 - ADR-007: Persistence
 
 ## Open questions

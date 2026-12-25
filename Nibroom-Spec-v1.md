@@ -79,7 +79,7 @@
 | Canvas | **Custom `CustomPaint` + `RepaintBoundary`** with viewport culling | Add `flutter_gpu` / fragment shaders for brush effects |
 | CRDT | **Loro 1.21.3** via our fork of `loro_crdt` (Rust via Dart FFI; ADR-004) | Same; our own binding if the fork becomes a burden |
 | Discovery | **`bonsoir`** (mDNS/Bonjour, advertises and browses) + UDP broadcast fallback on every platform except iOS, where broadcast needs an Apple-approved entitlement | Same |
-| Transport | `web_socket_channel` over LAN | WebRTC data channels for mesh (v0.4+) |
+| Transport | WebSocket over LAN: ordered, on all five platforms, and one encrypted connection carries everything (ADR-006). The spike used `dart:io`; `web_socket_channel` can wrap it | WebRTC data channels for mesh (v0.4+) |
 | Persistence | SQLite update log + snapshots (ADR-007): `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux | Same schema, swap driver if needed |
 | Board files | `archive` (reads and writes the `.nibroom` zip) | Same |
 | Crypto | `cryptography` package (AES-GCM, HKDF) | Noise protocol via Rust FFI |
@@ -145,12 +145,16 @@ LoroDoc commit (elements map)
 
 **Session & discovery**
 - Start session (host) with a board title.
-- mDNS advertisement (`_nibroom._tcp.local`) with TXT records: `boardId`, `sessionId`, title, host name, player count.
+- mDNS advertisement (`_nibroom._tcp.local`) with TXT records: protocol version, `boardId`, `sessionId`, title, host name, player count.
 - Discover nearby sessions list with title, host, player count.
-- Join via discovery, QR code, or manual `IP:port`. The QR code holds the address, `sessionId`, a secret, and the host's public key.
+- Join via discovery, QR code, or manual `IP:port`. The QR code holds the address, `sessionId`, `boardId`, a secret, and the host's public key. Members who scan it need no new approval.
+- The host screen always shows, in this order: QR code, address and PIN, and "Can't connect?" with written hotspot steps.
+- Up to 16 people per board including the host, plus 5 waiting for approval (provisional).
 - 6-digit PIN + host approval gate.
-- Persistent "Visible on LAN" indicator with Stop button.
-- Encrypted channel (AES-GCM with session key derived via HKDF).
+- Persistent "Visible on LAN" indicator with Stop button. Stop tells the members at once; they keep their copy and can host.
+- Encrypted channel (AES-GCM with session key derived via HKDF). Frames of at most 64 KB. Above 200 frames or 2 MB per second, the host reads a connection more slowly.
+- Loro peer ids come from a secret made each time the board opens, so nobody can claim someone else's (ADR-006).
+- **Board comparison:** each member compares a hash of the board with the host, after each sync and when it is quiet. Differences that syncing fixes stay silent; others show "Your board differs from the host's."
 - Encrypted heartbeat every 5 seconds; 15 seconds of silence means the host is lost.
 - Graceful host-disconnect banner + local save. After 10 seconds without a verified host, the banner offers **Host this board** (ADR-003).
 
@@ -276,6 +280,8 @@ LoroDoc commit (elements map)
 - **Join key exchange** — must resist offline PIN guessing by an attacker who has read the source: CPace, a PAKE, for PIN, QR, and rejoining (ADR-002). No public release without it.
 - **No outbound internet calls** in MVP — verifiable by firewall test.
 - **Kick/block** — replace the board key, PIN, and QR code; remaining members get the new key. Members who were offline must be approved again. **Limit:** a kicked member keeps the old key, so members who were offline during the kick trust a board that person hosts until they meet a host with the new key (ADR-003).
+- **Dishonest host** — can show members different boards and lie about the comparison. Not noticed until someone else hosts. Known limitation of v0.1, described in `SECURITY.md` (ADR-006).
+- **Borrowed peer id** — edits under an offline member's id are accepted, and noticed when that member returns (ADR-006).
 - **Passive discovery only** — no port scanning, no ARP sweeps.
 - **Data at rest** — plaintext by default; optional passphrase encryption in v0.2.
 - **Audit log** (v0.3) — join/leave/kick events, local only.
@@ -295,7 +301,7 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 - **Snapshots:** each device makes its own and keeps the newest two verified ones. Loading uses the newest one that works, then the updates after it.
 - **Undo** doesn't survive closing the app (v0.1 limitation).
 - **Deleted elements and edit history** stay in the board and in `.nibroom` files. Cleaning them up (tombstone GC) comes in v0.2.
-- **Size limits (provisional, by bytes with history):** warn at 50 MB with a "Save a copy" button; add no new elements at 100 MB; stop syncing at 200 MB with the message "This board is too large to sync on this device". Revisit after testing phones.
+- **Size limits (provisional, by bytes with history):** warn at 50 MB with a "Save a copy" button; add no new elements at 100 MB; stop syncing at 200 MB with the message "This board is too large to sync on this device". Revisit after testing phones: memory is several times larger. A 53 MB board took 333 MB after opening and 633 MB after reading every element, measured on a desktop (ADR-007).
 - **"Save a copy"** contains only what is visible: no history and no deleted elements. It gets a new `boardId` and a new board key, so everyone must join it again. It must be easy to find, not hidden in settings.
 - **Images (v0.2):** files named by SHA-256, stored once per device, and downloaded when the element appears.
 - The board key lives in the app's private database, never in a `.nibroom` file (ADR-002).
@@ -308,6 +314,7 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 - **Viewport culling** — render only elements intersecting the viewport.
 - **Stroke simplification** — RDP or Visvalingam on commit.
 - **Incremental sync** — version-vector diff, never full state after first connect.
+- **Large operations must not delay small edits** beyond 0.2 s. Target, not yet reached: while 40 MB were added, others' edits took up to 4.1 s in the Q4 spike (ADR-006).
 - **Snapshot compaction** — merges the update log. History still grows (Section 3.6).
 - **GPU rendering** — Impeller; custom fragment shaders for brush effects later.
 - **Background asset transfer** — images over the same WS channel, deduped by SHA-256.
@@ -339,7 +346,7 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (planned; WS → WebRTC mesh), `ADR-007-persistence.md` (SQLite update log + verified snapshots, size limits).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (WebSocket, message types, limits, discovery fallbacks; WebRTC mesh later). Numbers follow the topics, so ADR-006 was accepted after ADR-007, `ADR-007-persistence.md` (SQLite update log + verified snapshots, size limits).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
 - **Protocol spec**: join handshake, version-vector exchange, ephemeral state message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.

@@ -1,6 +1,6 @@
 # Q4: Transport and discovery
 
-**Status:** Draft. The transport decisions will be recorded as ADR-006 (planned).
+**Status:** Accepted, see [ADR-006](../adr/ADR-006-transport.md). The [spike](#h-spike-results) passed.
 **Assumes:** the attacker has this document, the source, and access to the network, and may be an approved member or the host. See [threat-model.md](../threat-model.md).
 
 The spike has run: see [H](#h-spike-results). "Measured" means run on one Windows desktop, so other computers will differ. "Calculated", "reported", and "guess" are marked. Nothing was tried on phones or real Wi-Fi.
@@ -232,6 +232,7 @@ HEARTBEAT every 5 seconds, both ways. 15 seconds without **any** valid frame mea
 | Handshake message | 4 KB | Close |
 | Frame | 64 KB | Close |
 | Time to prove the secret | 10 s | Close |
+| First sync without progress | 10 s | Close |
 | Unproven connections | 32 | Close the oldest unproven one |
 | Waiting for approval | 5, for 60 s each (ADR-002) | DENIED |
 | Frames per connection | 200/s, up to 1,000 at once | Read more slowly |
@@ -358,7 +359,7 @@ The order is fixed:
 Found while preparing this draft: a member can send an edit under another member's current peer id. The host accepts it. When the real owner's edit with that number arrives, Loro throws `UsedOpID` on the host, and later on the owner's device too. Later edits get through, so one edit is quietly missing for everyone else (measured).
 
 1. **The peer id comes from a secret.** The device creates a random 16-byte token at each opening. Its peer id is 62 bits of the token's SHA-256. JOIN carries both, and the host checks them. Nobody can claim an id without its token, even while the owner is offline.
-2. **One connection per peer id.** A second connection that claims an id without the right token is refused in the handshake. With the right token, it is the same device coming back after a dropped connection, so it **replaces** the old one. Refusing it would lock out an honest member for up to 15 seconds.
+2. **One connection per peer id.** A second connection that claims an id without the right token is refused in the handshake. With the right token, it is the same device coming back after a dropped connection, so it **replaces** the old one. That holds while the board stays open. After reopening, the token and the id are new. Refusing it would lock out an honest member for up to 15 seconds.
 3. **No edits in someone else's name.** New edits under the id of the host or another connected member get the sender disconnected. If the owner is still in their first sync, the edits wait, because honest members may bring real ones.
 4. **`UsedOpID` isn't a malformed frame.** Don't disconnect the member who triggered it; it is probably the victim. Treat it as a mismatch. The same goes for new edits that arrive under our own id.
 
@@ -428,7 +429,7 @@ A Dart command-line program in `spike/q4`, using Q7's handshake, Q3's rules, and
 
 ## H. Spike results
 
-60 tests in `spike/q4`, all pass. The Q7, Q3, Q5, and Q10 suites pass again after changes to the shared handshake code. **No blocker. Two warnings.** Hosts and members run in one process, except where a host had to be frozen, flooded, or measured; those are separate processes. All connections are on one computer.
+64 tests in `spike/q4`, all pass. Four were added while writing ADR-006. The Q7, Q3, Q5, and Q10 suites pass again after changes to the shared handshake code. **No blocker. Two warnings.** Hosts and members run in one process, except where a host had to be frozen, flooded, or measured; those are separate processes. All connections are on one computer.
 
 | Your list | Result |
 |---|---|
@@ -459,13 +460,14 @@ A Dart command-line program in `spike/q4`, using Q7's handshake, Q3's rules, and
 
 **Warnings**
 
-1. **Big edits block everyone's app for a moment.** While the host takes in 40 MB of drawing at once, another member's edit took up to 34 to 570 ms, depending on the run. While a new member receives a board of 10.8 MB, the worst was 23 to 613 ms and the middle 10 ms. The target was 200 ms. Those runs shared one process between all members, so real devices may do better or, on phones, worse. Bulk work belongs in another isolate.
-2. **Memory is not flat with large boards.** The host grew by about 300 MB after 40 MB of edits and 470 MB after 80 MB. It grew the same with a member that reads and with one that never does, so the queue isn't the cause. Not examined further.
+1. **Large loads delay small edits.** While the host added 40 MB, another member's edit took up to 2.1 to 4.1 s. While a member added 40 MB, it was 1.8 to 2.5 s. Just after the load, it was up to 0.57 s; an earlier version of this page wrongly gave that as the delay *during* it. While a new member receives a board of 10.8 MB, the worst was 0.02 to 0.61 s. All are measured, and the target was 0.2 s. We haven't separated two possible causes: a busy host, and edits that wait behind a backlog.
+2. **Memory is not flat with large boards.** The host grew by about 300 MB after 40 MB of edits (150 to 370 MB, depending on the run) and 316 to 533 MB after 80 MB. These edits were made on the host, and its memory before them, about 20 MB, isn't included. It grew the same with a member that reads and with one that never does, so the queue isn't the cause. Not examined further.
 
 **Found and fixed in the design**
 - An empty board raised a false alarm, a big edit was sent twice, a frozen host was noticed after 20 seconds instead of 15, two people could take the last place, and a member who never reads could not be disconnected.
+- Found while writing ADR-006: a member who added 40 MB sent the same data again and again until the board got stuck, and a first sync longer than 10 seconds was cut off.
 
-**Every defense was removed once, and a test failed each time:** counter, size limit, `Origin` check, queue, slow reading, silence, stuck member, peer id owner, peer id token, hash check, checking too early, checking during a sync, empty lists in the hash, and the limit of 16. Two of them needed sharper tests first.
+**Every defense was removed once, and a test failed each time:** counter, size limit, `Origin` check, queue, slow reading, silence, stuck member, peer id owner, peer id token, hash check, checking too early, checking during a sync, empty lists in the hash, the limit of 16, no repeated syncs, and patience with a long first sync. Two of them needed sharper tests first.
 
 **Not tested:** mDNS, phones, real Wi-Fi, hotspots (including the reported iOS 18 behavior), mesh, cameras, permission dialogs, and compressed frames. ASSET_REQUEST and ASSET_CHUNK exist as numbers only.
 
@@ -478,13 +480,4 @@ Accepted by the maintainer on 2026-12-26:
 3. **`boardId` in the QR code.**
 4. **Hotspot:** written steps only in v0.1.
 
-**Proposed text for `SECURITY.md`:**
-
-> A dishonest host can show different members different versions of a board. Nibroom compares boards through the host, so a host that also lies about the comparison is not noticed until someone else hosts. Join only hosts you trust. If something looks wrong, compare screens in person.
-
-## Changes for Turn 4
-
-- **ADR-006:** the transport decisions, with the reported iOS 18 hotspot behavior under Risks. **ADR-002:** `boardId` in the QR code, and 10 seconds for the proof instead of 60. **ADR-003:** "Host with a new key" and "Save a copy" side by side.
-- **`SECURITY.md`:** the text above.
-- **Spec 3.1, 3.5, 3.7:** fallbacks, limits, comparison. **Threat model:** lying host, borrowed peer ids.
-- **Skills:** `nibroom-networking`, `nibroom-security` (one connection per peer id, and the two actions), `nibroom-crdt` (the hash, `UsedOpID`), `nibroom-testing`.
+The text on dishonest hosts is in [`SECURITY.md`](../../SECURITY.md).

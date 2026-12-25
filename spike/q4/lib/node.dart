@@ -224,6 +224,8 @@ class Node {
       case T.sync:
         if (p.isEmpty) throw Refused('bad frame');
         s.parts.add(Uint8List.sublistView(p, 1));
+        // A big board on slow Wi-Fi takes longer than the limit.
+        if (without != 'patience') s.age.reset();
         if (s.parts.length > limits.assembled) throw Refused('too large');
         if (p[0] == 1) return;
         final blob = s.parts.takeBytes();
@@ -882,6 +884,9 @@ class _LinkState {
 
   /// Answers now, or once the time between two syncs has passed.
   void answer(Node n, Link l, VersionVector v) {
+    // What they lack is already on its way. Sending it again each time they
+    // ask fills the connection faster than it empties.
+    if (_sinceAnswer.isRunning && l.syncing && without != 'again') return;
     final wait = n.timing.syncGap - _sinceAnswer.elapsed;
     if (!_sinceAnswer.isRunning || wait <= Duration.zero) {
       _sinceAnswer

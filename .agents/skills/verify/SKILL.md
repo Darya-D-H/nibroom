@@ -96,7 +96,7 @@ dart build cli -t bin/node.dart -o build/node
 dart test -j1
 ```
 
-All 60 tests must pass, which takes about three minutes. Build again after every change in `lib` or `bin`, or the tests use the old host program. `WITHOUT=<name>` removes one defense, and a test must then fail; the names are in `lib`. It has only been run on Windows.
+All 64 tests must pass, which takes about four minutes. Build again after every change in `lib` or `bin`, or the tests use the old host program. `WITHOUT=<name>` removes one defense, and a test must then fail; the names are in `lib`. It has only been run on Windows.
 
 Run it after every change to the Loro version, the fork, the Q5 model, or the Q7 handshake.
 
@@ -109,6 +109,7 @@ Run it after every change to the Loro version, the fork, the Q5 model, or the Q7
 - ADR-003: Host migration. The Q3 spike is its evidence.
 - ADR-004: CRDT library. The Q1 spike is its evidence.
 - ADR-005: Canvas element model. The Q5 spike is its evidence.
+- ADR-006: Transport and discovery. The Q4 spike is its evidence.
 - ADR-007: Persistence. The Q10 spike is its evidence.
 
 ## Open questions

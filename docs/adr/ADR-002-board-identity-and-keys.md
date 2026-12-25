@@ -21,6 +21,7 @@ The message flow, state diagrams, and failure modes are in the [Q7 design](../de
 
 **Handshake**
 - CPace, suite CPACE-X25519-SHA512 ([draft-irtf-cfrg-cpace-21](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/)), with one code path and three modes: `pin`, `qr`, and `member`. Only the input secret and the steps after it differ.
+- **QR code (amended 2026-12-26, [ADR-006](ADR-006-transport.md)):** it holds the address, `sessionId`, `boardId`, the QR secret, and the host's public key. `boardId` is new. With it, a member who scans the code of a new host knows that they have the key, proves `K_b`, and needs no new approval.
 - New members (`pin`, `qr`) need the host's approval. `member` mode doesn't.
 - Every connection gets new traffic keys, one per direction.
 - **PIN limit:** 10 wrong confirmations per PIN. The host checks the limit again as each guess arrives, not only when a connection starts. Otherwise, parallel guesses get past it.
@@ -53,7 +54,7 @@ The message flow, state diagrams, and failure modes are in the [Q7 design](../de
 - **Timing leaks:** Dart doesn't guarantee constant-time execution. The code avoids branching on secrets, but that is not a proof.
 - **PIN interception:** PIN-only joins are vulnerable to an active attacker on the network who can see the PIN on the host's screen. Accepted for the MVP: `SECURITY.md` says so, and the host screen shows the QR code first.
 - **Platforms:** the spike ran only on Windows, over loopback. Phones and real Wi-Fi are untested.
-- **Designed but not built:** the 60-second limit on unproven connections, the cap of 5 pending approvals, replacing `K_b` on a kick, and the `.nibroom` rules.
+- **Designed but not built here:** the `.nibroom` rules. The Q4 spike has since built the limit on unproven connections (10 seconds instead of 60), the cap of 5 pending approvals, and replacing `K_b` on a kick (ADR-006).
 - **CRDT:** `yjs_dart` was not exercised. The spike's "board" was a set of text lines.
 
 **Skills updated:** `nibroom-security`, `nibroom-networking`, `nibroom-crdt`, `nibroom-testing`, `verify`, `nibroom-architecture`.

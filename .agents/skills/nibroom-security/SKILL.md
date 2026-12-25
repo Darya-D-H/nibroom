@@ -53,9 +53,24 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 
 **Hosting**
 - **A settled host never gives way automatically, whatever the other side claims.** Otherwise, any member could take over a live board and kick the real host.
-- The way out of a rogue host is **Host with a new key** (designed, not built).
+- **Host with a new key** is the way out of a rogue host: it keeps that person out of future traffic. Boards that already differ still differ. **Save a copy** repairs them: a new board from one's own view, with a new `boardId` and `K_b`, which everyone must join again. (Hosting with a new key is designed, not built.)
 - Fake advertisements must never receive board data. Test 7 in `spike/q3` checks this.
 - Fakes can only delay the search: about 31 seconds at worst per 1,000 silent fakes. For comparison, 30 members reconnecting at once to a real host each took up to 130 ms on a desktop.
+
+**Peer ids (ADR-006)**
+- A peer id comes from a secret token, and the host checks both in the handshake. Nobody can claim an id without its token, even while the owner is offline. How it works: `nibroom-networking`.
+- Disconnect a sender of new edits under the id of the host or another connected member. If that member hasn't finished the first sync, hold the edits back until then, because honest members may bring real ones.
+- **Known gap:** edits under an **offline** member's id get in. The comparison reports it when the real owner returns.
+- `UsedOpID` is not a malformed frame. The member who triggers it is probably the victim: report a mismatch, and don't disconnect them.
+- The host sees its members' tokens. A hostile host could use one elsewhere while that board is open.
+
+**Comparing boards**
+- **A host can lie about the hash,** and nobody notices until someone else hosts. Documented v0.1 limitation. Passing hashes between members wouldn't help, because the host passes them on.
+- `SECURITY.md` must keep this text: "A dishonest host can show different members different versions of a board. Nibroom compares boards through the host, so a host that also lies about the comparison is not noticed until someone else hosts. Join only hosts you trust. If something looks wrong, compare screens in person. If you suspect the host, use Save a copy to start a new board from your own view."
+
+**Floods**
+- Above 200 frames or 2 MB per second, read that connection more slowly. Disconnecting would punish honest members, whose frames arrive in bursts after a Wi-Fi hiccup.
+- During a flood, others' edits took 77 ms at worst (measured). Large updates still miss the 0.2 s target, so a member can slow the board with them. Background work is the planned protection (`nibroom-networking`).
 
 **Network**
 - No outbound internet calls in the core product. Discovery is opt-in and passive: no port scans or ARP sweeps.
@@ -74,13 +89,14 @@ What the package doesn't do for us:
 ## Anti-patterns
 - SPAKE2: needs curve point addition, which `cryptography` doesn't expose, and no Dart package was found for all five platforms.
 - `BigInt` or branches on secret values in cryptographic code: they leak timing.
-- Copying the spike into the app as is: it has no timeouts and no cap on pending approvals.
+- Copying the spike into the app as is: the Q7 spike has no cap on pending approvals. The Q4 spike does, but it is throwaway code too.
 
 ## Decisions that affect this
 - ADR-002: Board identity and keys. See it for the risks and alternatives.
 - ADR-003: Host migration
 - ADR-004: CRDT library
 - ADR-005: Canvas element model. It has the crash and its disclosure.
+- ADR-006: Transport and discovery
 - ADR-007: Persistence
 
 ## Open questions

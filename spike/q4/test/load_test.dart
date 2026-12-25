@@ -111,7 +111,7 @@ void main() {
     );
     final second = await memory();
     print(
-      'MEASURED third member ${reads ? 'reads' : 'never reads'}: host memory +${(first - before) ~/ 1000000} MB after 40 MB of edits, +${(second - before) ~/ 1000000} MB after 80 MB; edits A to B worst ${ping.last} ms',
+      'MEASURED third member ${reads ? 'reads' : 'never reads'}: host memory +${(first - before) ~/ 1000000} MB after 40 MB of edits, +${(second - before) ~/ 1000000} MB after 80 MB; edits A to B just after the first 40 MB: worst ${ping.last} ms',
     );
     if (reads) {
       expect((await h.state())['links'], hasLength(3));
@@ -165,6 +165,34 @@ void main() {
     );
     expect(live, lessThan(300), reason: 'most were dropped and sent together');
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  for (final who in ['the host', 'a member']) {
+    test('drawing goes on while $who adds 40 MB', () async {
+      final c = net.add('C', limits: real);
+      await c.node.joinAt(h.uri, mode: 'member', secret: net.boardKey);
+      await until('synced', () => c.count('synced') == 1);
+      final before = await memory(), clock = Stopwatch()..start();
+      if (who == 'the host') {
+        h.command({'cmd': 'strokes', 'n': 1000, 'size': 40000});
+      } else {
+        () async {
+          for (var i = 0; i < 1000; i++) {
+            c.node.edit((b) => b.create('rect', {'fill': 'x' * 40000}));
+            await pause(1);
+          }
+        }().ignore();
+      }
+      final during = <int>[];
+      while (b.node.board.elements.length < 1000 + during.length) {
+        if (clock.elapsed.inSeconds > 90) fail('never arrived');
+        during.add(await trip(a, b));
+      }
+      during.sort();
+      print(
+        'MEASURED 40 MB from $who: all there after ${clock.elapsedMilliseconds} ms, host memory +${(await memory() - before) ~/ 1000000} MB, edits A to B meanwhile: middle ${during[during.length ~/ 2]} ms, worst ${during.last} ms (${during.length})',
+      );
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  }
 
   test('drawing goes on while a new member gets a big board', () async {
     final x = Random(1);
