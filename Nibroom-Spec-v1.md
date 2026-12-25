@@ -1,0 +1,501 @@
+# Nibroom — Technical & Product Specification v1.0
+
+| Field | Value |
+|---|---|
+| Document version | 1.0 |
+| Status | Approved for implementation |
+| Audience | Engineering, design, QA, AI coding agents |
+| Platforms | Windows, macOS, Linux, Android, iOS/iPadOS |
+| Primary stack | Flutter + Stylet + yjs_dart + SQLite |
+| Tagline | No internet. No accounts. No cloud. Open the app, start a board, everyone on the same Wi-Fi joins with a PIN — and pen input feels native on every device. |
+
+---
+
+## 1. Executive Summary
+
+**Nibroom** is a local-first, LAN-native collaborative whiteboard for Windows, macOS, Linux, Android, and iOS/iPadOS, with first-class stylus input (Apple Pencil, S-Pen, Wacom, Windows Ink). It prioritizes:
+
+- **No internet, no accounts, no cloud** in the core product.
+- **Pen-first experience** — pressure, tilt, hover, palm rejection, eraser end, side buttons.
+- **CRDT-based collaboration** — converges after offline edits, reconnects, and partitions.
+- **Professional SDLC** — ADRs, test gates, CI/CD, platform matrix, agent skills for institutional knowledge.
+
+**Recommended stack decision:** Flutter + Stylet + yjs_dart + SQLite, with a migration path to a Rust core (yrs or Loro) via FFI for performance-critical CRDT and native networking later. Of the options scored in Section 2.3, Flutter ranks highest and covers all five platforms with one codebase. Rust + WebGPU also covers all five (Section 2.2) but was not scored, because it means building the UI from scratch. Stylet and `yjs_dart` are both young packages; see Section 2.6.
+
+**Why this idea is strong:**
+
+- **Genuinely LAN-native**: presence + proximity is a social layer cloud whiteboards can't replicate.
+- **Offline-first is a feature**, not a limitation — classrooms, workshops, and secure offices care.
+- **Yjs does the hard part** (convergence, reconnect, undo) so effort goes into UX, discovery, and desktop polish.
+- **Clear MVP**: one host, one canvas, PIN join, save/export. Minimal loopback demo in ~1 week; MVP in 8–12 weeks.
+
+---
+
+## 2. Technology Decision: Cross-Platform + Pen
+
+### 2.1 Requirements
+
+| # | Requirement | Priority |
+|---|---|---|
+| R1 | Windows, macOS, Linux, Android, iOS/iPadOS | Must |
+| R2 | Pressure, tilt, hover, barrel rotation, eraser end | Must |
+| R3 | Apple Pencil double-tap/squeeze, S-Pen side button | Should |
+| R4 | Palm rejection / pen-only mode | Must |
+| R5 | Low pen-to-ink latency on tablet-class hardware | Must |
+| R6 | Single codebase, shared business logic | Must |
+| R7 | CRDT sync + offline merge | Must |
+| R8 | Native file system, share sheet, system tray | Should |
+| R9 | Keyboard shortcuts on desktop | Should |
+| R10 | Scalable to mesh transport later | Could |
+
+### 2.2 Options Evaluated
+
+| Option | Platforms | Pen support | CRDT path | Verdict |
+|---|---|---|---|---|
+| **Flutter + Stylet** | Win, macOS, Linux, Android, iOS | **Best**: pressure, tilt, rotation, Apple Pencil gestures, predictions, device IDs | `yjs_dart` / `yrs-dart` / `loro_crdt` | **Recommended** |
+| **Tauri 2 + Web canvas** | Win, macOS, Linux, Android (iOS alpha) | Web Pointer Events; mobile pen latency is a known risk | Yjs (JS) mature | Good if web-first |
+| **React Native + ink libs** | Android/iOS strong; Win/macOS weaker; Linux weak | Native ink on mobile (`react-native-inkpad`, PencilKit) | yrs via FFI | Not 5-platform |
+| **.NET MAUI** | Android, iOS, macOS, Windows; **no Linux** | DrawingView/SignaturePad; no native InkCanvas; platform handlers needed | Custom | Ruled out (Linux) |
+| **Rust + WebGPU** | All platforms | Good pen pressure | Loro | Viable, build UI from scratch |
+
+### 2.3 Weighted Decision Matrix
+
+| Criterion (weight) | Flutter | Tauri | RN | MAUI |
+|---|---|---|---|---|
+| 5-platform coverage (25%) | **5** | 4 | 2 | 3 |
+| Pen fidelity (25%) | **5** | 3 | 4 | 3 |
+| CRDT maturity (15%) | 4 | **5** | 4 | 3 |
+| Single codebase (15%) | **5** | 4 | 3 | 4 |
+| Ecosystem / hiring (10%) | 4 | 4 | 4 | 3 |
+| Performance headroom (10%) | 4 | 4 | 4 | 3 |
+| **Weighted total** | **4.65** | 3.90 | 3.35 | 3.15 |
+
+### 2.4 Recommended Stack
+
+| Layer | MVP choice | Scale-up path |
+|---|---|---|
+| UI framework | **Flutter 3.x** (Impeller renderer) | Same |
+| Stylus input | **Stylet** (`StyletListener`, `Stylet.instance.convertPointerEvent`) | Add native bridges for S-Pen air actions / Apple Pencil Pro haptics if needed |
+| Canvas | **Custom `CustomPaint` + `RepaintBoundary`** with viewport culling | Add `flutter_gpu` / fragment shaders for brush effects |
+| CRDT | **`yjs_dart`** (pure Dart Yjs port, no FFI) | Swap to **`yrs-dart`** (Rust yrs via Dart FFI) or `loro_crdt` |
+| Discovery | **`bonsoir`** (mDNS/Bonjour, advertises and browses) + UDP broadcast fallback on every platform except iOS, where broadcast needs an Apple-approved entitlement | Same |
+| Transport | `web_socket_channel` over LAN | WebRTC data channels for mesh (v0.4+) |
+| Persistence | SQLite update log + snapshot: `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux | Same schema, swap driver if needed |
+| Crypto | `cryptography` package (AES-GCM, HKDF) | Noise protocol via Rust FFI |
+| Packaging | Flutter build per platform + `msix` / `dmg` / `AppImage` / APK / IPA | CI matrix (GitHub Actions) |
+
+### 2.5 Pen Input Architecture
+
+**Input pipeline (all platforms):**
+
+```
+OS native pen event
+   │
+   ▼
+Stylet native bridge (C++/Kotlin/Swift per platform)
+   │  pressure, tilt, orientation, barrel rotation,
+   │  hover, double-tap, squeeze, predictions
+   ▼
+StyletListener (Dart)
+   │  normalized StylusMotionEvent / StylusActionEvent
+   ▼
+PenInputController
+   │  pen-only mode, palm rejection state machine
+   │  stroke stabilizer, pressure curve
+   ▼
+StrokeBuilder → ephemeral Awareness (in-progress)
+   │
+   ▼  on pointer-up
+Y.Doc commit (elements map)
+```
+
+**Platform-specific notes:**
+
+- **Windows:** Stylet uses `WM_POINTER` / `GetPointerPenInfo`; supports pressure, tilt, barrel buttons, eraser end, hover. Wacom tablets work natively on Windows and Wayland.
+- **Android:** `MotionEvent` with `TOOL_TYPE_STYLUS`; `androidx.ink` is the modern ink API. Stylet exposes pressure, tilt, orientation, barrel rotation, buttons, hover, and S-Pen squeeze/double-tap where available.
+- **iOS/iPadOS:** `UIPencilInteraction` bridge for Apple Pencil 2/Pro double-tap and squeeze; `PencilKit` can be used for low-latency native ink if Stylet's prediction path is insufficient. Stylet exposes Apple Pencil predicted points and corrections separately from definitive input.
+- **macOS:** Pointer Events via Flutter embedder; pressure/tilt available on tablet devices.
+- **Linux:** Wayland tablet protocol; Wacom pressure, eraser, and barrel buttons work natively on Wayland. **Known risk:** Flutter 3.50 had a stylus latency regression on Linux/Wayland ([flutter/flutter#196705](https://github.com/flutter/flutter/issues/196705)) — pin and test Flutter versions.
+
+### 2.6 Known Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Flutter Linux/Wayland stylus latency regression in 3.50 ([flutter/flutter#196705](https://github.com/flutter/flutter/issues/196705)); the reporter says 3.47.9 was unaffected and 3.50.3 fixes it | Pin a known-good Flutter version (not 3.50.0–3.50.2); regression test on every upgrade. Disabling Impeller did not help the reporter |
+| Flutter Impeller slower than Skia on Windows in some cases: startup ([flutter/flutter#191860](https://github.com/flutter/flutter/issues/191860)), blur ([flutter/flutter#191207](https://github.com/flutter/flutter/issues/191207)) | Benchmark on target hardware; allow `--no-enable-impeller` escape hatch |
+| `yjs_dart` is a young, single-maintainer port of a Yjs 14 prerelease, with an open crash report ([yjs-dart#2](https://github.com/jagtesh/yjs-dart/issues/2)) | One-day spike in Phase 0: stroke + sticky note sync, including an update that arrives before the text object is registered. Keep `yjs_dart` or move to Rust `yrs` via FFI at the Phase 0 gate, on that evidence. Keep CRDT behind an interface |
+| Stylet is a young, single-maintainer package (0.1.x) with unmerged fixes for native input on [iPad](https://github.com/focale-editor/stylet/pull/2) and [Windows](https://github.com/focale-editor/stylet/pull/4) | Risk accepted: no mature cross-platform alternative exists. If Stylet fails on a platform in Phase 2, use a native bridge on that platform only (`UITouch` on iOS, plus `UIPencilInteraction` for double-tap/squeeze; `WM_POINTER` on Windows; `MotionEvent` on Android), covering only pressure, eraser end, and palm rejection |
+| Pure-Dart CRDT performance at large board sizes | Design for snapshot + tail log from day one; benchmark 10k+ elements; move hot path to Rust if needed |
+| mDNS blocked, but devices can still reach each other | Manual `IP:port` + QR fallback from day one |
+| AP isolation blocks all device-to-device traffic, so manual `IP:port` and QR fail too | Hotspot fallback: one device runs a hotspot and the others join it. Working over guest Wi-Fi that isolates devices is a non-goal |
+| Apple Pencil predicted points differ from definitive | Stylet separates predictions and corrections; never commit predictions to the CRDT |
+| Palm rejection varies by OS | Implement pen-only mode (ignore touch drawing while pen is active; pan/zoom still work) + OS palm rejection; test on iPad, Galaxy Tab, Surface, Wacom |
+
+---
+
+## 3. Feature Catalog
+
+### 3.1 MVP — v0.1 (must ship to validate the idea)
+
+**Session & discovery**
+- Start session (host) with a board title.
+- mDNS advertisement (`_nibroom._tcp.local`) with TXT records: session ID, title, host name, player count.
+- Discover nearby sessions list with title, host, player count.
+- Join via discovery, QR code, or manual `IP:port`.
+- 6-digit PIN + host approval gate.
+- Persistent "Visible on LAN" indicator with Stop button.
+- Encrypted channel (AES-GCM with session key derived via HKDF).
+- Graceful host-disconnect banner + local save.
+
+**Canvas core**
+- Infinite canvas with pan/zoom (mouse wheel, trackpad pinch, two-finger touch).
+- Freehand pen with **pressure-sensitive width**.
+- **Tilt** input (tilt-sensitive shading, on pens that report it).
+- Eraser (stroke eraser; pixel eraser is v0.2).
+- **Eraser end** support, on pens that have one.
+- **Palm rejection** and pen-only mode.
+- Shapes: rectangle, ellipse, line, arrow, diamond, triangle.
+- Text boxes (plain text).
+- Sticky notes with **collaborative text** (`Y.Text`).
+- Selection: single click, marquee, lasso.
+- Move, resize, rotate.
+- Z-order (bring forward/back).
+- Undo/redo **per user** (`Y.UndoManager` with local origin).
+- Grid + snap-to-grid (toggle).
+
+**Collaboration**
+- Presence sidebar: avatars, names, colors, idle/active/drawing state.
+- Live cursors with name labels.
+- In-progress strokes and drags via **Awareness** (ephemeral, not CRDT).
+- Selection highlights per user.
+- Auto-save to SQLite update log + periodic snapshot.
+- Reconnect after brief drop with state-vector handshake.
+
+**Export**
+- PNG (current viewport).
+- SVG (full board).
+- JSON (board data).
+- `.nibroom` file (reopenable, re-hostable).
+
+**Platform**
+- Windows, macOS, Linux, Android, iOS/iPadOS builds from one codebase.
+- Responsive UI: desktop toolbar + mobile bottom bar.
+- Touch gestures: two-finger pan, pinch zoom, long-press context.
+
+### 3.2 Pen & Input Features
+
+**Pressure & geometry**
+- Pressure-sensitive stroke width (normalized pressure).
+- Pressure curve customization (gamma, min/max width).
+- Tilt-sensitive shading / calligraphy (tilt + orientation).
+- Barrel rotation (for pens that expose it — some Wacom/S-Pen models).
+- Velocity-based width fallback (for pens without pressure, e.g., mouse).
+- Stroke stabilization / smoothing (moving average or one-euro filter).
+- Path simplification on commit (RDP) to keep CRDT small.
+
+**Pen ergonomics**
+- **Pen-only mode**: ignore touch drawing while a pen is active — prevents accidental palm strokes. Two-finger pan and pinch zoom still work.
+- Palm rejection state machine: OS palm rejection + app-level pen-only mode.
+- Eraser end support (toggle eraser while inverted).
+- Barrel button / side button shortcuts (configurable).
+- Apple Pencil double-tap (switch tool) and squeeze (tool palette) — Stylet exposes these as `StylusActionEvent`.
+- Hover preview: show brush size/position before touch-down (Apple Pencil hover, S-Pen hover).
+- Predicted points for latency compensation — render predictions, never commit them.
+- High-frequency sampling: request native 120 Hz / 240 Hz sample rates where the OS exposes them.
+- Wacom / tablet support on desktop (pressure, eraser, barrel buttons).
+
+**Tooling**
+- Pen, marker, highlighter, brush presets (later: custom brushes).
+- Laser pointer (ephemeral awareness only).
+- Ruler / straight-line assist.
+- Shape recognition ("draw a rough circle → perfect circle") — v0.3+.
+- Handwriting-to-text (optional, on-device) — research.
+
+### 3.3 Cross-Platform Features
+
+| Feature | Desktop | Tablet / Mobile |
+|---|---|---|
+| Toolbar layout | Top/left floating toolbar | Bottom bar + collapsible palette |
+| Pointer input | Mouse, trackpad, pen, Wacom | Touch, pen, external keyboard |
+| Pan/zoom | Wheel + trackpad gestures | Two-finger pan, pinch zoom |
+| File access | Native file picker, drag-drop, recent files | Share sheet, Files integration |
+| System integration | System tray, menu bar, keyboard shortcuts | Backgrounding, orientation change |
+| Keyboard | Full shortcut set | External keyboard shortcuts |
+| Multi-window | Optional (v0.3) | N/A |
+| Accessibility | Screen reader, keyboard nav, high contrast | Same + larger touch targets |
+
+**Platform-specific behaviours:**
+- **Windows:** `WM_POINTER` pen path via Stylet; MSIX installer; firewall guidance on first host.
+- **macOS:** notarized DMG; Apple Pencil only relevant on iPad, but trackpad pressure and Wacom support matter.
+- **Linux:** Wayland tablet protocol; AppImage + `.deb`; test on GNOME and KDE.
+- **Android:** S-Pen via `MotionEvent`; `androidx.ink` fallback; back-gesture handling.
+- **iOS/iPadOS:** `UIPencilInteraction` bridge; `PencilKit` fallback for lowest latency; Files app integration.
+
+### 3.4 Collaboration Features (beyond MVP)
+
+**v0.2**
+- Read-only viewer role.
+- Host moderation: kick, lock board, mute chat.
+- Comments / annotations on elements.
+- Chat sidebar (optional, local-only).
+- Board templates: retro columns, kanban, standup grid, dot-voting.
+- Images: drag-drop, paste, file picker; content-addressed asset store.
+- Full `.nibroom` file format with embedded assets.
+
+**v0.3**
+- **Host migration** — session survives host leaving via election + state handoff.
+- **WebRTC mesh transport** alongside relay — no central point.
+- Multiple boards per session (tabs).
+- Follow mode / viewport sync.
+- Laser pointer + screen pin.
+- Voice chat (optional, WebRTC).
+- Session recording / replay (from update log).
+
+**v0.4+**
+- AI assistant: summarize board, generate diagram from text, cluster sticky notes.
+- Smart shape recognition.
+- Handwriting recognition.
+- Cloud sync (opt-in) for cross-network collaboration.
+- Web client (Flutter Web) for joining from a browser.
+- Plugin API for custom tools/shapes.
+
+### 3.5 Security & Privacy
+
+- **Opt-in visibility** — never advertise unless the user starts a session.
+- **Host approval** — PIN alone is insufficient; every peer must be approved.
+- **Encrypted transport** — AES-GCM with session key; rekey on host restart.
+- **Join key exchange** — must resist offline PIN guessing by an attacker who has read the source: a PAKE (SPAKE2) or a strong key inside the QR code. No public release without it.
+- **No outbound internet calls** in MVP — verifiable by firewall test.
+- **Kick/block** — device fingerprint blocklist per session.
+- **Passive discovery only** — no port scanning, no ARP sweeps.
+- **Data at rest** — plaintext by default; optional passphrase encryption in v0.2.
+- **Audit log** (v0.3) — join/leave/kick events, local only.
+
+### 3.6 Persistence & Data
+
+- SQLite schema: `sessions`, `updates(session_id, seq, blob, ts)`, `snapshots(session_id, state_vector, blob)`, `assets(hash, path, mime)`.
+- Snapshot every N updates or on idle; replay tail on restart.
+- Export formats: PNG, SVG, JSON, `.nibroom` (zip of JSON + assets).
+- Import: `.nibroom`, JSON, PNG/SVG as image.
+- Optional version history from update log (v0.3).
+
+### 3.7 Performance & Scalability
+
+- **Viewport culling** — render only elements intersecting the viewport.
+- **Stroke simplification** — RDP or Visvalingam on commit.
+- **Incremental sync** — state-vector diff, never full state after first connect.
+- **Snapshot compaction** — avoid unbounded update logs.
+- **GPU rendering** — Impeller; custom fragment shaders for brush effects later.
+- **Background asset transfer** — images over the same WS channel, deduped by SHA-256.
+- **Benchmarks**: 10k elements, 60 FPS pan/zoom on mid-tier hardware; 1k concurrent strokes.
+
+### 3.8 Extensibility (future)
+
+- Plugin API for custom shapes, tools, and export formats.
+- Embed API: embed a Nibroom session in another app (e.g., a note-taking app).
+- CLI companion: host a board from a terminal, useful for classrooms/workshops.
+- REST/WebSocket API for external control (e.g., scripted board creation).
+
+---
+
+## 4. SDLC Plan
+
+### 4.1 Phases and Gates
+
+| Phase | Goal | Key deliverables | Gate |
+|---|---|---|---|
+| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on 3 platforms; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; `yjs_dart` vs Rust `yrs` decided |
+| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; `yjs_dart` sync | Automated test: host + 2 clients converge after random edits |
+| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Manual pen test on iPad, Galaxy Tab, Surface, Wacom; latency < 30 ms, measured from pointer-down to the first frame containing the first stroke segment, on the tablet's internal display |
+| **3. Collaboration** (2 weeks) | Multi-user presence and persistence | Awareness; cursors; undo/redo; SQLite persistence; reconnect | Fault-injection test: partition + heal → identical final state |
+| **4. Platform hardening** (2 weeks) | All 5 platforms build and behave | Installers; firewall/mDNS UX; responsive layouts; keyboard shortcuts; share sheet | Platform matrix smoke test on real devices |
+| **5. Polish & release** (1–2 weeks) | Export, accessibility | PNG/SVG/JSON; `.nibroom`; accessibility audit; contribution docs (Section 5) | Release candidate; user testing with 3–5 people on real LAN |
+| **6. Scale** (ongoing) | Resilience and performance | Host migration; WebRTC mesh; Rust CRDT swap; benchmarks | 10k-element board at 60 FPS; host migration under load |
+
+### 4.2 Artifacts to Maintain
+
+- **PRD** (this document + feature backlog).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-crdt.md` (yjs_dart → yrs path), `ADR-003-transport.md` (WS → WebRTC mesh), `ADR-004-persistence.md` (SQLite update log + snapshot).
+- **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
+- **Protocol spec**: join handshake, state-vector exchange, awareness message schema, asset transfer.
+- **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.
+
+### 4.3 Testing Strategy
+
+| Layer | What | How |
+|---|---|---|
+| Unit | CRDT document ops, stroke simplification, pressure curve | Dart `test` |
+| Property | Convergence: random edit sequences on N docs → identical final state | `fast_check` / custom generator |
+| Integration | Discovery → join → sync → reconnect | Multi-instance harness on loopback |
+| Network fault | Partition, latency, loss | `toxiproxy` / `tc netem` |
+| Pen | Pressure, tilt, hover, palm rejection, predictions | Manual matrix + captured event fixtures |
+| Platform | Build, launch, basic draw, join | CI matrix + real-device smoke |
+| Security | Wrong PIN, replay, tampered ciphertext, unauthorized join | Scripted client |
+
+### 4.4 CI/CD
+
+- GitHub Actions matrix: Windows, macOS, Ubuntu, Android, iOS (macOS runner).
+- Lint + format + unit + property tests on every PR.
+- Platform builds on `main`; signed installers on tag.
+- Public-repo rules for secrets, PR triggers, and signing: Section 5.
+- Pen-input fixture tests run on self-hosted tablet runners if available, on maintainer-approved branches only and never on fork PRs; otherwise manual gate.
+- Benchmark job: convergence time + element count thresholds.
+
+### 4.5 Agent Skills
+
+The coding agent supports **Skills** as `.agents/skills/<name>/SKILL.md` with YAML frontmatter — reusable institutional knowledge and workflows. Put skills **in the repo** so they version with the code.
+
+**Skills to create:**
+
+| Skill | Purpose |
+|---|---|
+| `nibroom-architecture` | Stack constraints, ADR index, "don't use X because Y" rules |
+| `nibroom-crdt` | Yjs/yjs_dart patterns: ephemeral awareness vs committed updates, undo scope, snapshot policy |
+| `nibroom-pen` | Stylet integration: event → StrokeBuilder → awareness → commit; palm rejection state machine |
+| `nibroom-networking` | mDNS TXT schema, join handshake, WS message types, reconnect state-vector flow |
+| `nibroom-testing` | Convergence property tests, fault-injection harness, platform smoke checklist |
+| `nibroom-security` | Session key derivation, approval gate, no-internet invariant, kick/block rules |
+| `verify` | End-to-end self-verification: build, run two clients, assert sync, run pen fixture tests |
+
+**Reference skill collections to adapt:**
+- Public skill collections covering product, architecture, testing, and release roles.
+- `sdlc-ai-workflow` — 26 agents across 6 SDLC phases with quality gates.
+
+---
+
+## 5. Open-Source Governance
+
+Nibroom is open source under **Apache-2.0** and developed on GitHub. Business model, governance, and contribution terms are deferred (Q9 in the Discussion Guide).
+
+- **Public reasoning trail:** the Discussion Guide, ADRs, and `.agents/skills/` are committed to the public repo.
+- **Dependency licenses:** every dependency needs a verified, compatible license, recorded in ADR-001 before Phase 1. An incompatible license is a decision point in ADR-001.
+- **CI/CD on public runners:** no secrets in the repo or in PR workflows; no `pull_request_target` running PR code; signing via OIDC or maintainer-held keys; signed releases on tag.
+- **Public from day 1. Required before first push:** `LICENSE` (Apache-2.0) and `SECURITY.md` (a stub is enough; the full text comes before the first release).
+- **Contribution docs, Phase 5, required before public launch:** `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`.
+- **Security:** the design assumes attackers have the source. The threat model lives in `docs/threat-model.md`, and `SECURITY.md` links to it.
+
+---
+
+## Appendix A — Background & Decision History
+
+This appendix preserves the reasoning trail so future contributors and AI agents understand *why* the product and stack look the way they do, not just *what* they are.
+
+### A.1 The original idea space
+
+Seventeen LAN-native app ideas were generated and grouped into four themes:
+
+**Social & communication:**
+1. LAN Lounge — local-only chat + presence
+2. Offline Mesh Messenger — store-and-forward across LAN peers
+3. Local Collaborative Whiteboard / Notes
+
+**Sharing & collaboration:**
+4. LocalDrop — AirDrop-style file sharing
+5. LAN Sync Folder — Dropbox-like sync between LAN machines
+6. Local Media Jukebox — shared playlist with voting
+7. LAN Clipboard & Handoff
+8. Classroom / Workshop Controller
+
+**Utilities & security:**
+9. Device & People Map — consented LAN inventory
+10. Network Health Dashboard
+11. Small-Office Asset Tracker
+12. IoT Neighborhood Watch
+13. Local Backup Mesh
+14. "Who's Hogging Bandwidth?" Monitor
+
+**Fun & social:**
+15. LAN Party Hub — game lobby and server browser
+16. Proximity Bulletin Board
+17. Local Multiplayer Turn-Based Game Platform
+
+### A.2 Shortlist and why the whiteboard won
+
+**LocalDrop** and **LAN Lounge** were the initial favorites for fastest MVP. The whiteboard was chosen instead because:
+
+- **Richer demo** — a live multi-user canvas is a more compelling story than file transfer.
+- **CRDT is the hard part**, and Yjs solves it well — the risk is contained.
+- **Pen input is a real differentiator** on tablets, and it maps cleanly to a "local, no-cloud" pitch.
+- **LAN-native social layer** (presence, avatars, cursors) is genuinely hard for cloud whiteboards to replicate.
+- **Natural upgrade path** to templates, voice, and host migration without changing the core.
+
+### A.3 Why the stack pivoted from Tauri to Flutter
+
+The initial design used **Tauri 2 + Rust backend + Excalidraw/Konva + Yjs (JS)**. The pivot was driven by one requirement: **cross-platform pen input on five platforms**.
+
+| Original (Tauri plan) | Updated (Flutter plan) | Why |
+|---|---|---|
+| Tauri 2 + Rust backend | **Flutter + Dart backend (Rust later)** | Tauri mobile pen latency is a known risk; Flutter covers 5 platforms with one UI layer |
+| Excalidraw / Konva | **Custom `CustomPaint` canvas** | Excalidraw pen experience is weak on tablets; tldraw has better pen but commercial license + no maintained Yjs binding |
+| Yjs (JS) | **`yjs_dart` → `yrs-dart`** | Pure-Dart Yjs for MVP; Rust yrs via FFI for scale |
+| WebSocket relay in Rust | **Dart WebSocket + mDNS** | Fewer moving parts for MVP; Rust networking can return with FFI if needed |
+| Desktop only | **Windows, macOS, Linux, Android, iOS** | Flutter covers all five from one codebase |
+| No pen-specific features | **Full pen feature set** | Stylet covers pressure, tilt, rotation, Apple Pencil gestures, predictions, device IDs across all platforms |
+
+### A.4 Trade-offs we accepted
+
+- **Pure-Dart CRDT** is a port, not the official Rust core. Mitigated by keeping CRDT behind an interface and planning an `yrs-dart` swap.
+- **Flutter desktop** is less mature than Electron/Tauri for some system integration. Mitigated by testing the platform matrix early and pinning Flutter versions.
+- **Custom canvas** means we own the rendering layer. Mitigated by using `CustomPaint` with viewport culling and keeping the element model simple.
+- **No internet in MVP** limits reach but is the product's identity. Opt-in cloud sync is a v0.4+ feature.
+
+---
+
+## Appendix B — Glossary
+
+| Term | Definition |
+|---|---|
+| **ADR** | Architecture Decision Record — a short document capturing a decision, its context, and consequences. |
+| **Awareness** | Yjs protocol for ephemeral per-client state (cursors, presence, in-progress strokes). Not persisted, not merged. |
+| **CRDT** | Conflict-free Replicated Data Type — data structure that merges concurrent edits deterministically. |
+| **Host** | The machine that advertises the session and runs the relay/persistence. |
+| **mDNS** | Multicast DNS — zero-configuration discovery on the local network (Bonjour, Avahi). |
+| **Palm rejection** | Ignoring touch input while a pen is active so the user's hand doesn't draw. |
+| **Pen-only mode** | App-level policy that ignores touch drawing while a pen is active. Two-finger pan and pinch zoom still work. |
+| **RDP** | Ramer–Douglas–Peucker — polyline simplification algorithm used to shrink committed strokes. |
+| **State vector** | Yjs summary of which updates a client has seen; used to compute minimal diffs on reconnect. |
+| **Stylet** | Flutter package providing cross-platform stylus input (pressure, tilt, rotation, gestures, predictions). |
+| **Y.Doc** | A Yjs document — the CRDT container that holds shared types. |
+| **Y.Text** | A Yjs shared text type supporting character-level concurrent editing. |
+| **Y.UndoManager** | Yjs undo/redo manager, scoped to specific origins so each user undoes only their own edits. |
+
+---
+
+## Appendix C — References & Prior Art
+
+### C.1 Frameworks & libraries
+
+- **Flutter** — cross-platform UI toolkit (flutter.dev)
+- **Stylet** — cross-platform stylus input for Flutter (pressure, tilt, rotation, Apple Pencil gestures, predictions)
+- **yjs_dart** — pure-Dart port of Yjs
+- **yrs** — Rust port of Yjs; target for `yrs-dart` FFI migration
+- **Loro** — alternative CRDT with a Rust core and Dart bindings
+- **sqflite** — SQLite plugin for Flutter (Android, iOS, macOS)
+- **sqflite_common_ffi** — FFI-based sqflite implementation, used on Windows and Linux
+- **cryptography** — Dart package for AES-GCM, HKDF, and other primitives
+- **bonsoir** — mDNS/Bonjour advertising and browsing on all five platforms
+- **web_socket_channel** — Dart WebSocket client/server
+
+### C.2 Prior art & inspiration
+
+- **Excalidraw** — open-source whiteboard (MIT); strong desktop UX, weaker tablet pen experience
+- **tldraw** — polished whiteboard; commercial license; good pen support; no maintained Yjs binding
+- **Microsoft Whiteboard** — reference for pen-first UX on Windows and Surface
+- **Apple Freeform** — reference for Apple Pencil gestures and iPad collaboration UX
+- **Samsung Notes** — reference for S-Pen ergonomics
+- **drafft.ink** — Rust + WebGPU pen-first whiteboard; useful reference for low-latency ink
+
+### C.3 Agent skills & SDLC references
+
+- Public skill collections covering product, architecture, testing, and release roles
+- `sdlc-ai-workflow` — 26 agents across 6 phases with quality gates
+
+### C.4 Document control
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 2025 | Initial approved specification: stack decision, feature catalog, SDLC plan, agent prompt, background appendix. |
+
+---
+
+*Nibroom Spec v1.0 — end of document.*
