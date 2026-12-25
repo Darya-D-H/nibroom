@@ -190,7 +190,7 @@ A Dart command-line program: no Flutter, no mDNS, no drawing, no storage. Two pr
 
 All seven tests pass on Windows with Dart 3.14.1. The code is in [`spike/q7`](../../spike/q7).
 
-- **CPace:** every value in Appendix B.1 for initiator/responder mode matches. One side's CPace math takes about 2 ms on a desktop.
+- **CPace:** the generator, key shares, session key (ISK), and all 12 low-order cases match Appendix B.1. The symmetric mode and the optional session ID output aren't used, so they aren't tested. One side's CPace math takes about 2 ms on a desktop.
 - **The tests notice missing defenses.** Removing any one of these made a test fail: the zero-share check, the nonce counter, the PIN limit at confirmation, the host's confirmation, the QR signature, or host approval.
 - **PIN limit:** the host must check the limit again when the guess arrives (step 5), with nothing asynchronous between checking and counting. Checking only at step 1 lets parallel guesses past the limit.
 

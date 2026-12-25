@@ -1,4 +1,4 @@
-// Test 1: every CPACE-X25519-SHA512 value in Appendix B.1 of the draft.
+// Test 1: the CPACE-X25519-SHA512 values from Appendix B.1 that our mode uses.
 import 'dart:convert';
 
 import 'package:q7_spike/cpace.dart';
