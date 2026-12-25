@@ -1,0 +1,10 @@
+name: q1_spike
+description: Throwaway comparison of CRDT libraries for Q1. Not for release.
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  dart_crdt: 0.4.0
+  yjs_dart: 1.1.15
+dev_dependencies:
+  test: ^1.25.0

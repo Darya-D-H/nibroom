@@ -1,10 +1,88 @@
 # Q1: CRDT spike
 
-**Status:** Draft. The spike has not been run.
+**Status:** Draft. The spike has run: **both pure-Dart libraries fail** ([results](#spike-results)). No library is chosen yet.
 **Decides:** which CRDT library Nibroom uses. The result becomes ADR-004.
 **Limit:** one day.
 
-Facts below come from pub.dev, GitHub, crates.io, and the packages' source, read on 2026-12-25. Nothing has been executed yet. Anything not checked says so.
+## Spike results
+
+Run on 2026-12-25, on Windows with Dart 3.14.1. Code: [`spike/q1`](../../spike/q1). Everything here is measured unless it says otherwise.
+
+| Test | `yjs_dart` 1.1.15 | `dart_crdt` 0.4.0 |
+|---|---|---|
+| 3a. Unknown root text, then asked for | Fails, as expected | Pass |
+| A1. Crafted update with an unknown root | Pass | Pass |
+| A2. Crafted update with the wrong content in our roots | Pass | Pass |
+| A3. 2,000 damaged updates | 1 left the board unusable | Pass |
+| A4. Crafted sub-document | Pass | Pass |
+| B. Nested text, element unknown to the receiver | Pass | Pass |
+| **C1. Updates arrive before the one they need** | **Fails** | Pass |
+| C2. Receiver hasn't created the roots yet | Fails, same bug as 3a | Pass |
+| 1. Basic operations | Fails | Pass |
+| 2. Convergence, 200 seeds | Fails on all 200 | Pass |
+| 2. Convergence with undo and redo, 200 seeds | Fails on all 200 | **10 seeds end with different boards** |
+| 5. Whiteboard, two peers at once | Fails | Pass |
+| **6. Undo** | Fails | **Fails** |
+| 7. Awareness | Pass | Pass |
+| 8. Official Yjs | Single values pass; sessions fail | **Not compatible** |
+
+**`yjs_dart` fails crash test C, so it is out under the verdict rule.** A and B passed. After C failed, the remaining tests were run once for the record, not to change the verdict.
+- When two updates wait for an earlier one, applying the earlier one throws. Official Yjs reads the same bytes correctly. The cause appears to be how waiting updates are combined and stored, not the retry loop suspected below.
+- **Editing in the middle of text received from someone else duplicates part of it.** Receiving "hello world" and inserting "!" at position 5 gives the wrong text. This is a basic operation for sticky notes and explains several of the failures above.
+- Both are reproduced with plain library calls in `bin/min.dart`.
+
+**`dart_crdt` fails test 6, so it is out too.**
+- Undoing a move doesn't restore the old position; it removes the property.
+- Undoing a delete doesn't bring the element back.
+- Redoing an added element doesn't bring it back.
+- After undo and redo, 10 of 200 random sessions left peers with different boards even after a full sync.
+- Undo limited to `elements` and `order` misses edits inside an element, so the tests use document-wide undo, which does better.
+
+Official Yjs passes the same undo tests (`js/undo.mjs`), so the tests are sound.
+
+**Compatibility with official Yjs 13.6.33**
+- `dart_crdt` encodes stored values in its own way. None of 11 value types could be read in either direction. Leaving it later would mean converting every saved board.
+- `yjs_dart` exchanged all 11 correctly, except that a large whole number came back as a decimal.
+
+**Other gaps in `dart_crdt`:** local edits raise no update event, so the adapter works out each update itself.
+
+**Speed**, compiled program, 100 points per stroke, one library at a time for `dart_crdt`:
+
+| Measure | `yjs_dart` | `dart_crdt` | Target |
+|---|---|---|---|
+| 1,000 elements: size | 1.6 MB | 1.8 MB | |
+| 1,000 elements: encode / apply | 96 / 26 ms | 134 / 435 ms | |
+| 10,000 elements: new peer applies | 0.33 s | **9.2 s** | 1 s |
+| 10,000 elements: encode | 1.2 s | 1.4 s | |
+| 10,000 elements: peer missing 100 | 14 ms | 134 ms | 1 s |
+| Updates per second, 10,000 elements | 1,208 | **82** | 100 |
+| Slowest single update | 22 ms | 213 ms | |
+
+The `yjs_dart` times were taken while the other benchmark ran, so they may be slightly high. The update rate is how fast updates could be made and applied one after another, not a timed 100 per second. A stroke stored as a nested `Y.Array` is 2 to 6% smaller than one stored as a plain list, so size doesn't decide that for Q5.
+
+**Checks on the tests:** dropping one update made 168 of 200 convergence seeds fail. The planned check of undo with every origin tracked wasn't possible, because no Dart library passes the undo test to begin with.
+
+**Not covered:** phones, a real network, memory use, and Loro or `yrs`, which were not run.
+
+### Options now
+
+| Option | What the spike says | Still unknown |
+|---|---|---|
+| **1. Loro**, through `loro_crdt` | Not run. Built on an active Rust library with its own undo and presence | Whether the binding builds and passes on five platforms. It is a one-person project |
+| **2. Rust `yrs`**, starting from `yrs-dart` | Not run. Keeps Yjs compatibility | Awareness is missing. Never released on pub.dev |
+| **3. `dart_crdt` with our own undo** | Merging works. Undo would record the old value and write it back as a normal edit | 10,000-element boards are too slow. Boards stay in this library's format |
+| **4. Fix `yjs_dart` ourselves** | At least two bugs in its core, and more tests that fail for reasons not traced | How many more. We would own a CRDT |
+| **5. Decide at the Phase 0 gate, or write our own** | Nothing here makes this more attractive | |
+
+**Recommended:** run the same tests on options 1 and 2 before choosing. Both wrap a mature Rust core, and the failures here were in core merging and undo.
+
+**Cost of a format change:** ADR-002's board ID and key don't depend on the CRDT library, so any member can still take over hosting. Changing library means converting saved boards. None exist before the first release.
+
+## Before the spike
+
+The rest of this document is the plan as it stood before the spike, with the crash tests and verdict rule added at the start of Turn 3.
+
+Facts below come from pub.dev, GitHub, crates.io, and the packages' source, read on 2026-12-25.
 
 ## Maintenance check
 
@@ -13,7 +91,7 @@ Facts below come from pub.dev, GitHub, crates.io, and the packages' source, read
 | [`yjs_dart`](https://pub.dev/packages/yjs_dart) | 1.1.15, 2026-02-22 | 71 commits, one author, none since the release | 12 versions in 4 days. 2 open issues. Port of Yjs 14.0.0-22, a prerelease. BSD-3-Clause |
 | [`dart_crdt`](https://pub.dev/packages/dart_crdt) | 0.4.0, 2026-07-16 | 8 commits, one author | **New to this project.** Pure Dart. About 500 tests, including random convergence and out-of-order updates. API may change before 1.0. Apache-2.0 |
 | [`yrs-dart`](https://github.com/terra-firma-labs/yrs-dart) | 0.1.0, 2026-07-26 | 1 public commit, one author | On GitHub only, not on pub.dev. Its README says "not recommended for production". No Awareness. Uses `yrs` 0.26; the current version is 0.28.2. MIT |
-| [`loro_crdt`](https://pub.dev/packages/loro_crdt) | 0.1.0, 2026-10-15 | 5 commits, one author | Bindings to the Rust library Loro. Has undo and presence. Its README reports CI on all five platforms. MIT |
+| [`loro_crdt`](https://pub.dev/packages/loro_crdt) | 0.1.0, 2026-10-15 | 5 commits, one author | Bindings to the Rust library Loro. Third party: Loro's own team publishes no Dart binding. Wraps Loro 1.16.2; the current version is 1.21.3. Has undo and presence (`EphemeralStore`). Its README reports CI on all five platforms. MIT, but one bundled Rust library is MPL-2.0 and needs a license check |
 | [`y_crdt`](https://pub.dev/packages/y_crdt) | 0.2.0, 2026-07-25 | Active parent project | Runs `yrs` as WebAssembly. Its runtime has an [open bug on Dart 3.14](https://github.com/juancastillo0/wasm_run/issues/81), the version used here. Ruled out |
 | [`ydart`](https://pub.dev/packages/ydart) | 0.0.1, 2023-12-11 | Repository no longer exists | Ruled out |
 
@@ -82,7 +160,7 @@ Each stroke has 100 points.
 | Result | Effect |
 |---|---|
 | Test 1, 2, 3b, 4, 5, or 6 fails | **Blocker.** Stop testing this library and go to the fallbacks |
-| Test 3a fails, 3b passes | **Needs your decision** (below) |
+| Test 3a fails | Decided by crash tests A, B, and C (below) |
 | Test 7 fails | Warning. Send presence as our own encrypted message; it doesn't need a CRDT |
 | Test 8 fails | Warning. Moving to `yrs` later would need a data conversion |
 | Performance misses a target, or a small API gap | Warning. Goes in ADR-004 Risks |
@@ -113,7 +191,13 @@ If the day ends first, report what is done and what isn't. Don't extend it.
 
 **Not covered:** the canvas, pen input, networking, storage, phones, and concurrent reordering in `order` (Q5).
 
-## Decisions needed before the spike
+## Decisions made before the spike
 
-1. **Does 3a alone rule out `yjs_dart`?** The original rule says a reproduced crash is a blocker. Recommended: count it as a warning if 3b passes, because Nibroom's roots are fixed. Under the strict rule, `yjs_dart` almost certainly fails, and the day should start with `dart_crdt`.
-2. **May the spike include `dart_crdt` as the first fallback?** Recommended: yes.
+**Verdict rule for the crash.** A crash on a path an attacker can reach is a blocker. A crash only on a fully avoided path is a warning. A kicked member still has the old `K_b`, so crafted updates count as reachable.
+
+- **A.** An update with an unknown root, from an untrusted sender, must not crash the app or damage the board. A2 to A4 extend this to wrong content, damaged bytes, and sub-documents.
+- **B.** Text nested in an element the receiver hasn't seen must decode correctly.
+- **C.** Updates that arrive early must wait, not crash.
+- All pass: warning. Any fails: `yjs_dart` is out.
+
+**Order.** Crash tests on `yjs_dart` first. If it fails, `dart_crdt` gets the rest of the day.
