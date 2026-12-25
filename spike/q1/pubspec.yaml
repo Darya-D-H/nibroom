@@ -5,7 +5,11 @@ environment:
   sdk: ^3.10.0
 dependencies:
   dart_crdt: 0.4.0
-  loro_crdt: 0.1.0
+  loro_crdt:
+    git:
+      url: https://github.com/Darya-D-H/loro_crdt.git
+      ref: v0.1.1
+      path: packages/loro_crdt
   yjs_dart: 1.1.15
   yrs:
     git:

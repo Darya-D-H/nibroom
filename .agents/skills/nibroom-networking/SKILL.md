@@ -16,6 +16,7 @@ description: Discovery, the join handshake, reconnecting, and host migration. Ap
 - `boardId` lasts for the life of the board. `sessionId` lasts for one hosting run.
 - `pin`, `qr`, and `member` modes share the same handshake code. Only the input secret and the steps after the proof differ.
 - Send nothing about the board's contents before WELCOME.
+- Cursors, presence, and strokes in progress are ephemeral state (`EphemeralStore`). Send them encrypted like everything else, never save them, and send them again after a reconnect.
 - Include the protocol version in the handshake, so a downgrade fails.
 
 ## Patterns
@@ -27,12 +28,12 @@ description: Discovery, the join handshake, reconnecting, and host migration. Ap
 5. JOIN (joiner): display name. Encrypted from here on
 6. The host approves (`pin` and `qr` only)
 7. WELCOME (host): `K_b` and title
-8. State-vector sync, both ways
+8. Version-vector sync, both ways
 
 The joiner confirms first, so every guess costs an attacker one counted try.
 
 ### Reconnecting
-Look for the same `boardId`, then run `member` mode with `K_b`. No approval is needed. Sync only the state-vector difference.
+Look for the same `boardId`, then run `member` mode with `K_b`. No approval is needed. Sync only the version-vector difference.
 
 ### Losing the host
 - Encrypted heartbeat every 5 seconds. Don't rely on WebSocket pings: they aren't encrypted, so an attacker can answer them.
@@ -65,6 +66,7 @@ Any member can host: advertise the same `boardId` with a new `sessionId`, PIN, Q
 ## Decisions that affect this
 - ADR-002: Board identity and keys
 - ADR-003: Host migration
+- ADR-004: CRDT library
 
 ## Open questions
 - Fallback when discovery fails (Q4)

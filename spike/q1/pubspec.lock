@@ -220,11 +220,12 @@ packages:
   loro_crdt:
     dependency: "direct main"
     description:
-      name: loro_crdt
-      sha256: "79fa14ca341bc508c8130f94662853f5fda220f6d9fdfcbead80bd9995cbdf95"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.0"
+      path: "packages/loro_crdt"
+      ref: "v0.1.1"
+      resolved-ref: deba33080070f25f7ca4923080265f83056fd96e
+      url: "https://github.com/Darya-D-H/loro_crdt.git"
+    source: git
+    version: "0.1.1"
   matcher:
     dependency: transitive
     description:

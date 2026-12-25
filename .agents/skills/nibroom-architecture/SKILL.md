@@ -13,8 +13,9 @@ description: Stack constraints, dependency rules, and repo working rules for Nib
 ## Rules
 
 **Stack**
-- Flutter + Stylet + SQLite + `bonsoir`, one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS.
-- CRDT: undecided, between Loro and `yrs-dart` (Q1). `yjs_dart` failed crash test C and duplicates text; `dart_crdt` failed undo and took 9.2 seconds to load a 10,000-element board for a new member. Don't use either.
+- Flutter + Stylet + Loro + SQLite + `bonsoir`, one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS.
+- CRDT: Loro 1.21.3 through our fork of `loro_crdt`. Rules are in `nibroom-crdt`.
+- Contributors need Rust (rustup). The Loro library is compiled from source on each developer's machine.
 - SQLite: `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux.
 - No UDP broadcast on iOS; use Bonjour there.
 - Don't use Flutter 3.50.0–3.50.2 (Linux/Wayland stylus latency).
@@ -37,14 +38,17 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - Tauri 2: web-canvas pen input is a bigger risk on tablets. The original plan used it; the project moved to Flutter for pen input on five platforms and gave up the mature Yjs (JS) library.
 - React Native: weak on Linux and desktop.
 - .NET MAUI: no Linux.
+- `yjs_dart`: throws when updates arrive early, and corrupts received text.
+- `dart_crdt`: undo leaves members with different boards, and joining a 10,000-element board takes 9.2 seconds.
+- `yrs-dart`: loses deletions when updates arrive out of order, and undo can crash the app.
 - `multicast_dns` for hosting: it can browse but not advertise.
 
 ## Decisions that affect this
-- ADR-001 — Application stack — Flutter, Stylet, SQLite, `bonsoir`; CRDT library pending. Proposed.
+- ADR-001 — Application stack — Flutter, Stylet, SQLite, `bonsoir`. Proposed.
 - ADR-002 — Board identity and keys — CPace on the `cryptography` package, shared board key, any member can host. Accepted.
 - ADR-003 — Host migration — tap to host, no automatic election, a settled host is never forced off. Accepted.
+- ADR-004 — CRDT library — Loro 1.21.3 through our fork of `loro_crdt`. Accepted.
 
 ## Open questions
-- Loro or `yrs-dart` (Q1, ADR-004 planned)
 - Native pen fallback per platform (Q8)
 - Licenses of transitive dependencies (due before Phase 1)

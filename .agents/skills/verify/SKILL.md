@@ -44,6 +44,19 @@ It takes about a minute. It builds `build/node.exe`, runs every device as its ow
 
 It uses the code in `spike/q7`, so run both suites after changing the handshake.
 
+### Q1 CRDT spike
+Needs Rust (rustup) as well as the Dart SDK. Run from `spike/q1`:
+
+```
+dart pub get
+dart analyze
+dart test
+```
+
+It tests Loro through our fork. The first run compiles the Rust library, which took about 5 minutes; later runs take seconds. All 22 tests must pass. Printed Rust panic messages are not failures; the result line counts. It has only been run on Windows.
+
+Run it after every change to the Loro version or the fork.
+
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
 
@@ -51,8 +64,9 @@ It uses the code in `spike/q7`, so run both suites after changing the handshake.
 - ADR-001: Application stack. It has the Dart setup note.
 - ADR-002: Board identity and keys. The Q7 spike is its evidence.
 - ADR-003: Host migration. The Q3 spike is its evidence.
+- ADR-004: CRDT library. The Q1 spike is its evidence.
 
 ## Open questions
 - Build commands per platform (with the first Flutter project)
-- Two clients syncing a stroke and a sticky note (with the CRDT spike)
+- Two clients syncing a stroke and a sticky note over the network (Phase 0 gate)
 - Pen fixture test (with the pen spike)

@@ -133,10 +133,8 @@ intentional deferrals — not defects — but they must be designed before
 implementation begins.
 
 ### Q1 — CRDT choice and maturity
-- What's the realistic failure mode of `yjs_dart` vs. `yrs-dart`?
-- Where would the pure-Dart path bite first: performance, correctness, or ecosystem?
-- How many production users does `yjs_dart` have? What is its test coverage?
-- What is the escape hatch if `yjs_dart` is abandoned?
+**Answered (2026-12-25):** Loro 1.21.3, through our fork of `loro_crdt`. See
+[ADR-004](docs/adr/ADR-004-crdt.md).
 
 ### Q2 — Pen latency budget
 - What is the latency budget breakdown: OS → Stylet → Flutter → Canvas → display?
@@ -148,7 +146,7 @@ implementation begins.
 - How does host election work?
 - What happens if the host dies mid-stroke-commit?
 - Who owns persistence after migration?
-- Is state handoff a full doc transfer or a state-vector diff?
+- Is state handoff a full doc transfer or a version-vector diff?
 
 ### Q4 — Discovery fallback
 - mDNS fails on guest Wi-Fi and AP isolation. What does the fallback UX look like?
@@ -156,7 +154,7 @@ implementation begins.
 - What is shown on the host screen to make manual `IP:port` entry trivial?
 
 ### Q5 — Canvas element model
-- Elements in a `Y.Map<id, Element>` or one `Y.Map` per element?
+- Elements as plain values in one `LoroMap`, or one `LoroMap` per element?
 - What breaks with each under concurrent edit?
 - How does z-order reconcile under concurrent reordering?
 - How does selection interact with concurrent delete?
@@ -225,7 +223,7 @@ patterns, and anti-patterns that the review decides on.
 **Purpose:** Stack constraints, ADR index, "don't use X because Y" rules.
 
 **Contains:**
-- The stack decision: Flutter + Stylet + yjs_dart + SQLite, and why
+- The stack decision: Flutter + Stylet + Loro + SQLite, and why
 - The ruled-out options (Tauri, RN, MAUI) and the specific reason each was rejected
 - The pivot from Tauri → Flutter and what was traded
 - A one-line index of every ADR in `docs/adr/`
@@ -236,19 +234,19 @@ patterns, and anti-patterns that the review decides on.
 Turn 4 as ADRs are decided.
 
 ### `nibroom-crdt`
-**Purpose:** Yjs/yjs_dart patterns: ephemeral awareness vs. committed updates,
+**Purpose:** Loro patterns: ephemeral state vs. committed updates,
 undo scope, snapshot policy.
 
 **Contains:**
 - The rule: in-progress strokes, drags, and predicted points go through
-  **Awareness**, never the CRDT. Commit on pointer-up.
-- The rule: `Y.UndoManager` uses `trackedOrigins: new Set([localOrigin])`
-  so each user undoes only their own edits.
+  **`EphemeralStore`**, never the board document. Commit on pointer-up.
+- The rule: each user undoes only their own edits. Loro's `UndoManager` records
+  only local ones.
 - The rule: snapshots + tail log, never unbounded update logs.
-- The element model decided in Q5 (one Y.Map vs. per-element Y.Map)
-- The state-vector handshake on reconnect
-- The CRDT-interface rule: `yjs_dart` is behind an interface so it can be
-  swapped for `yrs-dart` without touching call sites
+- The element model decided in Q5 (plain values vs. one `LoroMap` per element)
+- The version-vector handshake on reconnect
+- The way out of Loro: export to neutral JSON, then re-import (tested)
+- The upgrade policy for the `loro_crdt` fork (ADR-004)
 
 **First created in:** Turn 4 (after ADR-002, for the `.nibroom` and sync rules). Expanded after
 the CRDT ADR, ADR-004.
@@ -259,7 +257,7 @@ reconciliation.
 
 **Contains:**
 - The pipeline: OS event → Stylet → PenInputController → StrokeBuilder →
-  Awareness → commit on pointer-up
+  ephemeral state → commit on pointer-up
 - The rule: pen input goes through Stylet, never hand-rolled platform extraction
 - Palm rejection state machine: OS palm rejection + app-level pen-only mode
 - Prediction reconciliation: how predicted points and definitive points
@@ -272,13 +270,13 @@ reconciliation.
 
 ### `nibroom-networking`
 **Purpose:** mDNS TXT schema, join handshake, WS message types, reconnect
-state-vector flow, host migration protocol.
+version-vector flow, host migration protocol.
 
 **Contains:**
 - mDNS TXT record schema (`_nibroom._tcp.local`, fields, port)
-- Join handshake: key exchange → approval (new members) → state-vector exchange
+- Join handshake: key exchange → approval (new members) → version-vector exchange
 - WebSocket message types (envelope format, message kinds, versioning)
-- Reconnect flow: state-vector diff, no full-state transfer after first connect
+- Reconnect flow: version-vector diff, no full-state transfer after first connect
 - Discovery fallback (from Q4): manual IP:port, QR code, what the host shows
 - Host migration protocol (ADR-003): tap to host, split-brain rules, mid-stroke
   commit behavior
@@ -292,8 +290,8 @@ smoke checklist.
 
 **Contains:**
 - The convergence property test pattern: same random edit sequence applied to
-  N documents in different orders, assert identical final state via
-  `Y.encodeStateAsUpdate` equality
+  N documents in different orders, assert identical final state by
+  comparing the exported JSON
 - The fault-injection harness setup (`toxiproxy` / `tc netem` on loopback)
 - The pen fidelity test matrix (pressure, tilt, hover, palm rejection,
   predictions) — what must pass on iPad, Galaxy Tab, Surface, Wacom

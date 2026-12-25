@@ -9,6 +9,7 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 - Changing the join handshake, keys, encryption, approval, or kicking
 - Storing, exporting, or logging anything that could contain a key
 - Adding a network call or changing discovery
+- Importing board updates from another device
 
 ## Rules
 
@@ -27,6 +28,11 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 
 **Encryption**
 - AES-256-GCM with new keys for every connection, one per direction. The nonce is a counter. A frame that fails to decrypt closes the connection.
+
+**Damaged or hostile updates**
+- If importing an update fails or crashes: catch it, close that connection, and keep the local board readable.
+- After such an error, reload the last good copy. The open document can be broken even though the error was caught.
+- Never save or forward an update that failed to import.
 
 **Kicking**
 - Replace `K_b`, send it to the remaining connected members, and replace the PIN and QR code. Don't use a device-fingerprint blocklist: a modified client can report any fingerprint.
@@ -62,6 +68,7 @@ What the package doesn't do for us:
 ## Decisions that affect this
 - ADR-002: Board identity and keys. See it for the risks and alternatives.
 - ADR-003: Host migration
+- ADR-004: CRDT library
 
 ## Open questions
 - Who does the outside review, and when

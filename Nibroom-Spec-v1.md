@@ -6,7 +6,7 @@
 | Status | Approved for implementation |
 | Audience | Engineering, design, QA, AI coding agents |
 | Platforms | Windows, macOS, Linux, Android, iOS/iPadOS |
-| Primary stack | Flutter + Stylet + yjs_dart + SQLite |
+| Primary stack | Flutter + Stylet + Loro + SQLite |
 | Tagline | No internet. No accounts. No cloud. Open the app, start a board, everyone on the same Wi-Fi joins with a PIN — and pen input feels native on every device. |
 
 ---
@@ -20,13 +20,13 @@
 - **CRDT-based collaboration** — converges after offline edits, reconnects, and partitions.
 - **Professional SDLC** — ADRs, test gates, CI/CD, platform matrix, agent skills for institutional knowledge.
 
-**Recommended stack decision:** Flutter + Stylet + yjs_dart + SQLite, with a migration path to a Rust core (yrs or Loro) via FFI for performance-critical CRDT and native networking later. Of the options scored in Section 2.3, Flutter ranks highest and covers all five platforms with one codebase. Rust + WebGPU also covers all five (Section 2.2) but was not scored, because it means building the UI from scratch. Stylet and `yjs_dart` are both young packages; see Section 2.6.
+**Recommended stack decision:** Flutter + Stylet + Loro + SQLite. Loro is a Rust CRDT library, used through a fork of the `loro_crdt` binding (ADR-004). Native networking in Rust can follow later. Of the options scored in Section 2.3, Flutter ranks highest and covers all five platforms with one codebase. Rust + WebGPU also covers all five (Section 2.2) but was not scored, because it means building the UI from scratch. Stylet and `loro_crdt` are both young packages; see Section 2.6.
 
 **Why this idea is strong:**
 
 - **Genuinely LAN-native**: presence + proximity is a social layer cloud whiteboards can't replicate.
 - **Offline-first is a feature**, not a limitation — classrooms, workshops, and secure offices care.
-- **Yjs does the hard part** (convergence, reconnect, undo) so effort goes into UX, discovery, and desktop polish.
+- **Loro does the hard part** (convergence, reconnect, undo) so effort goes into UX, discovery, and desktop polish.
 - **Clear MVP**: one host, one canvas, PIN join, save/export. Minimal loopback demo in ~1 week; MVP in 8–12 weeks.
 
 ---
@@ -52,7 +52,7 @@
 
 | Option | Platforms | Pen support | CRDT path | Verdict |
 |---|---|---|---|---|
-| **Flutter + Stylet** | Win, macOS, Linux, Android, iOS | **Best**: pressure, tilt, rotation, Apple Pencil gestures, predictions, device IDs | `yjs_dart` / `yrs-dart` / `loro_crdt` | **Recommended** |
+| **Flutter + Stylet** | Win, macOS, Linux, Android, iOS | **Best**: pressure, tilt, rotation, Apple Pencil gestures, predictions, device IDs | Loro 1.21.3 via our fork of `loro_crdt` | **Recommended** |
 | **Tauri 2 + Web canvas** | Win, macOS, Linux, Android (iOS alpha) | Web Pointer Events; mobile pen latency is a known risk | Yjs (JS) mature | Good if web-first |
 | **React Native + ink libs** | Android/iOS strong; Win/macOS weaker; Linux weak | Native ink on mobile (`react-native-inkpad`, PencilKit) | yrs via FFI | Not 5-platform |
 | **.NET MAUI** | Android, iOS, macOS, Windows; **no Linux** | DrawingView/SignaturePad; no native InkCanvas; platform handlers needed | Custom | Ruled out (Linux) |
@@ -77,7 +77,7 @@
 | UI framework | **Flutter 3.x** (Impeller renderer) | Same |
 | Stylus input | **Stylet** (`StyletListener`, `Stylet.instance.convertPointerEvent`) | Add native bridges for S-Pen air actions / Apple Pencil Pro haptics if needed |
 | Canvas | **Custom `CustomPaint` + `RepaintBoundary`** with viewport culling | Add `flutter_gpu` / fragment shaders for brush effects |
-| CRDT | **`yjs_dart`** (pure Dart Yjs port, no FFI) | Swap to **`yrs-dart`** (Rust yrs via Dart FFI) or `loro_crdt` |
+| CRDT | **Loro 1.21.3** via our fork of `loro_crdt` (Rust via Dart FFI; ADR-004) | Same; our own binding if the fork becomes a burden |
 | Discovery | **`bonsoir`** (mDNS/Bonjour, advertises and browses) + UDP broadcast fallback on every platform except iOS, where broadcast needs an Apple-approved entitlement | Same |
 | Transport | `web_socket_channel` over LAN | WebRTC data channels for mesh (v0.4+) |
 | Persistence | SQLite update log + snapshot: `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux | Same schema, swap driver if needed |
@@ -103,10 +103,10 @@ PenInputController
    │  pen-only mode, palm rejection state machine
    │  stroke stabilizer, pressure curve
    ▼
-StrokeBuilder → ephemeral Awareness (in-progress)
+StrokeBuilder → EphemeralStore (in-progress)
    │
    ▼  on pointer-up
-Y.Doc commit (elements map)
+LoroDoc commit (elements map)
 ```
 
 **Platform-specific notes:**
@@ -123,9 +123,12 @@ Y.Doc commit (elements map)
 |---|---|
 | Flutter Linux/Wayland stylus latency regression in 3.50 ([flutter/flutter#196705](https://github.com/flutter/flutter/issues/196705)); the reporter says 3.47.9 was unaffected and 3.50.3 fixes it | Pin a known-good Flutter version (not 3.50.0–3.50.2); regression test on every upgrade. Disabling Impeller did not help the reporter |
 | Flutter Impeller slower than Skia on Windows in some cases: startup ([flutter/flutter#191860](https://github.com/flutter/flutter/issues/191860)), blur ([flutter/flutter#191207](https://github.com/flutter/flutter/issues/191207)) | Benchmark on target hardware; allow `--no-enable-impeller` escape hatch |
-| `yjs_dart` is a young, single-maintainer port of a Yjs 14 prerelease, with an open crash report ([yjs-dart#2](https://github.com/jagtesh/yjs-dart/issues/2)) | One-day spike in Phase 0: stroke + sticky note sync, including an update that arrives before the text object is registered. Keep `yjs_dart` or move to Rust `yrs` via FFI at the Phase 0 gate, on that evidence. Keep CRDT behind an interface |
+| `loro_crdt` is a one-person binding whose author hasn't answered pull requests since November 2026 | We use our own small fork, with an upgrade policy (ADR-004). If upstream stays quiet by v0.2, keep the fork or write our own binding |
+| The Loro binding is tested only on Windows, and has no prebuilt native binaries | CI for all five platforms in Phase 1. Contributors need Rust |
+| Loro contains MPL-2.0 libraries that can't be removed | List them in `NOTICE`, include their license texts in releases, and never modify their files (ADR-004) |
+| A hostile update built with detailed knowledge of Loro's format could crash the import; only random damage and a few crafted cases are tested | Catch the error, close the connection, and reload the last good copy. Dedicated test in v0.2 |
 | Stylet is a young, single-maintainer package (0.1.x) with unmerged fixes for native input on [iPad](https://github.com/focale-editor/stylet/pull/2) and [Windows](https://github.com/focale-editor/stylet/pull/4) | Risk accepted: no mature cross-platform alternative exists. If Stylet fails on a platform in Phase 2, use a native bridge on that platform only (`UITouch` on iOS, plus `UIPencilInteraction` for double-tap/squeeze; `WM_POINTER` on Windows; `MotionEvent` on Android), covering only pressure, eraser end, and palm rejection |
-| Pure-Dart CRDT performance at large board sizes | Design for snapshot + tail log from day one; benchmark 10k+ elements; move hot path to Rust if needed |
+| CRDT performance at large board sizes | Snapshot + tail log from day one. Measured on a desktop: 10,000 elements load in 0.19 s (ADR-004). Phones and memory use are untested |
 | mDNS blocked, but devices can still reach each other | Manual `IP:port` + QR fallback from day one |
 | AP isolation blocks all device-to-device traffic, so manual `IP:port` and QR fail too | Hotspot fallback: one device runs a hotspot and the others join it. Working over guest Wi-Fi that isolates devices is a non-goal |
 | Apple Pencil predicted points differ from definitive | Stylet separates predictions and corrections; never commit predictions to the CRDT |
@@ -157,20 +160,20 @@ Y.Doc commit (elements map)
 - **Palm rejection** and pen-only mode.
 - Shapes: rectangle, ellipse, line, arrow, diamond, triangle.
 - Text boxes (plain text).
-- Sticky notes with **collaborative text** (`Y.Text`).
+- Sticky notes with **collaborative text** (`LoroText`).
 - Selection: single click, marquee, lasso.
 - Move, resize, rotate.
 - Z-order (bring forward/back).
-- Undo/redo **per user** (`Y.UndoManager` with local origin).
+- Undo/redo **per user** (Loro's `UndoManager`, which records only local edits).
 - Grid + snap-to-grid (toggle).
 
 **Collaboration**
 - Presence sidebar: avatars, names, colors, idle/active/drawing state.
 - Live cursors with name labels.
-- In-progress strokes and drags via **Awareness** (ephemeral, not CRDT).
+- In-progress strokes and drags as **ephemeral state** (`EphemeralStore`, not the board document).
 - Selection highlights per user.
 - Auto-save to SQLite update log + periodic snapshot.
-- Reconnect after brief drop with state-vector handshake.
+- Reconnect after brief drop with version-vector handshake.
 
 **Export**
 - PNG (current viewport).
@@ -207,7 +210,7 @@ Y.Doc commit (elements map)
 
 **Tooling**
 - Pen, marker, highlighter, brush presets (later: custom brushes).
-- Laser pointer (ephemeral awareness only).
+- Laser pointer (ephemeral state only).
 - Ruler / straight-line assist.
 - Shape recognition ("draw a rough circle → perfect circle") — v0.3+.
 - Handwriting-to-text (optional, on-device) — research.
@@ -274,10 +277,11 @@ Y.Doc commit (elements map)
 
 ### 3.6 Persistence & Data
 
-- SQLite schema: `sessions`, `updates(session_id, seq, blob, ts)`, `snapshots(session_id, state_vector, blob)`, `assets(hash, path, mime)`.
+- SQLite schema: `sessions`, `updates(session_id, seq, blob, ts)`, `snapshots(session_id, version_vector, blob)`, `assets(hash, path, mime)`.
+- Update and snapshot blobs are Loro exports (`LoroDoc.export`).
 - Snapshot every N updates or on idle; replay tail on restart.
 - The board key lives in the app's private database, never in a `.nibroom` file (ADR-002).
-- Export formats: PNG, SVG, JSON, `.nibroom` (zip of `boardId`, CRDT state, and assets).
+- Export formats: PNG, SVG, JSON, `.nibroom` (zip of `boardId`, Loro document state, and assets).
 - Import: `.nibroom`, JSON, PNG/SVG as image. A JSON import gets a new `boardId`; otherwise, merging would duplicate its elements.
 - Optional version history from update log (v0.3).
 
@@ -285,7 +289,7 @@ Y.Doc commit (elements map)
 
 - **Viewport culling** — render only elements intersecting the viewport.
 - **Stroke simplification** — RDP or Visvalingam on commit.
-- **Incremental sync** — state-vector diff, never full state after first connect.
+- **Incremental sync** — version-vector diff, never full state after first connect.
 - **Snapshot compaction** — avoid unbounded update logs.
 - **GPU rendering** — Impeller; custom fragment shaders for brush effects later.
 - **Background asset transfer** — images over the same WS channel, deduped by SHA-256.
@@ -306,20 +310,20 @@ Y.Doc commit (elements map)
 
 | Phase | Goal | Key deliverables | Gate |
 |---|---|---|---|
-| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on 3 platforms; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; `yjs_dart` vs Rust `yrs` decided |
-| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; `yjs_dart` sync | Automated test: host + 2 clients converge after random edits |
+| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on 3 platforms; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; CRDT library decided (done: Loro, ADR-004) |
+| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; Loro sync; CI for the `loro_crdt` fork on five platforms | Automated test: host + 2 clients converge after random edits |
 | **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Manual pen test on iPad, Galaxy Tab, Surface, Wacom; latency < 30 ms, measured from pointer-down to the first frame containing the first stroke segment, on the tablet's internal display |
-| **3. Collaboration** (2 weeks) | Multi-user presence and persistence | Awareness; cursors; undo/redo; SQLite persistence; reconnect | Fault-injection test: partition + heal → identical final state |
+| **3. Collaboration** (2 weeks) | Multi-user presence and persistence | Ephemeral presence; cursors; undo/redo; SQLite persistence; reconnect | Fault-injection test: partition + heal → identical final state |
 | **4. Platform hardening** (2 weeks) | All 5 platforms build and behave | Installers; firewall/mDNS UX; responsive layouts; keyboard shortcuts; share sheet | Platform matrix smoke test on real devices |
 | **5. Polish & release** (1–2 weeks) | Export, accessibility | PNG/SVG/JSON; `.nibroom`; accessibility audit; contribution docs (Section 5) | Release candidate; user testing with 3–5 people on real LAN |
-| **6. Scale** (ongoing) | Resilience and performance | Host migration; WebRTC mesh; Rust CRDT swap; benchmarks | 10k-element board at 60 FPS; host migration under load |
+| **6. Scale** (ongoing) | Resilience and performance | Host migration; WebRTC mesh; benchmarks | 10k-element board at 60 FPS; host migration under load |
 
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (yjs_dart → yrs path), `ADR-005-transport.md` (WS → WebRTC mesh), `ADR-006-persistence.md` (SQLite update log + snapshot).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-transport.md` (WS → WebRTC mesh), `ADR-006-persistence.md` (SQLite update log + snapshot).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
-- **Protocol spec**: join handshake, state-vector exchange, awareness message schema, asset transfer.
+- **Protocol spec**: join handshake, version-vector exchange, ephemeral state message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.
 
 ### 4.3 Testing Strategy
@@ -332,7 +336,7 @@ Y.Doc commit (elements map)
 | Network fault | Partition, latency, loss | `toxiproxy` / `tc netem` |
 | Pen | Pressure, tilt, hover, palm rejection, predictions | Manual matrix + captured event fixtures |
 | Platform | Build, launch, basic draw, join | CI matrix + real-device smoke |
-| Security | Wrong PIN, replay, tampered ciphertext, unauthorized join | Scripted client |
+| Security | Wrong PIN, replay, damaged updates, tampered ciphertext, unauthorized join | Scripted client |
 
 ### 4.4 CI/CD
 
@@ -352,9 +356,9 @@ The coding agent supports **Skills** as `.agents/skills/<name>/SKILL.md` with YA
 | Skill | Purpose |
 |---|---|
 | `nibroom-architecture` | Stack constraints, ADR index, "don't use X because Y" rules |
-| `nibroom-crdt` | Yjs/yjs_dart patterns: ephemeral awareness vs committed updates, undo scope, snapshot policy |
-| `nibroom-pen` | Stylet integration: event → StrokeBuilder → awareness → commit; palm rejection state machine |
-| `nibroom-networking` | mDNS TXT schema, join handshake, WS message types, reconnect state-vector flow |
+| `nibroom-crdt` | Loro patterns: ephemeral state vs committed updates, undo scope, snapshot policy |
+| `nibroom-pen` | Stylet integration: event → StrokeBuilder → ephemeral state → commit; palm rejection state machine |
+| `nibroom-networking` | mDNS TXT schema, join handshake, WS message types, reconnect version-vector flow |
 | `nibroom-testing` | Convergence property tests, fault-injection harness, platform smoke checklist |
 | `nibroom-security` | Session key derivation, approval gate, no-internet invariant, kick/block rules |
 | `verify` | End-to-end self-verification: build, run two clients, assert sync, run pen fixture tests |
@@ -416,7 +420,7 @@ Seventeen LAN-native app ideas were generated and grouped into four themes:
 **LocalDrop** and **LAN Lounge** were the initial favorites for fastest MVP. The whiteboard was chosen instead because:
 
 - **Richer demo** — a live multi-user canvas is a more compelling story than file transfer.
-- **CRDT is the hard part**, and Yjs solves it well — the risk is contained.
+- **CRDT is the hard part**, and Loro solves it well — the risk is contained.
 - **Pen input is a real differentiator** on tablets, and it maps cleanly to a "local, no-cloud" pitch.
 - **LAN-native social layer** (presence, avatars, cursors) is genuinely hard for cloud whiteboards to replicate.
 - **Natural upgrade path** to templates, voice, and host migration without changing the core.
@@ -429,14 +433,14 @@ The initial design used **Tauri 2 + Rust backend + Excalidraw/Konva + Yjs (JS)**
 |---|---|---|
 | Tauri 2 + Rust backend | **Flutter + Dart backend (Rust later)** | Tauri mobile pen latency is a known risk; Flutter covers 5 platforms with one UI layer |
 | Excalidraw / Konva | **Custom `CustomPaint` canvas** | Excalidraw pen experience is weak on tablets; tldraw has better pen but commercial license + no maintained Yjs binding |
-| Yjs (JS) | **`yjs_dart` → `yrs-dart`** | Pure-Dart Yjs for MVP; Rust yrs via FFI for scale |
+| Yjs (JS) | **Loro 1.21.3, through a fork of `loro_crdt`** | The plan was `yjs_dart`, then `yrs-dart`. The Q1 spike ruled out both, and `dart_crdt` too; Loro passed every blocker test (ADR-004) |
 | WebSocket relay in Rust | **Dart WebSocket + mDNS** | Fewer moving parts for MVP; Rust networking can return with FFI if needed |
 | Desktop only | **Windows, macOS, Linux, Android, iOS** | Flutter covers all five from one codebase |
 | No pen-specific features | **Full pen feature set** | Stylet covers pressure, tilt, rotation, Apple Pencil gestures, predictions, device IDs across all platforms |
 
 ### A.4 Trade-offs we accepted
 
-- **Pure-Dart CRDT** is a port, not the official Rust core. Mitigated by keeping CRDT behind an interface and planning an `yrs-dart` swap.
+- **Loro is a Rust library behind a small fork.** Contributors need Rust, and boards are saved in Loro's own format. The way out is an export to neutral JSON, which is tested.
 - **Flutter desktop** is less mature than Electron/Tauri for some system integration. Mitigated by testing the platform matrix early and pinning Flutter versions.
 - **Custom canvas** means we own the rendering layer. Mitigated by using `CustomPaint` with viewport culling and keeping the element model simple.
 - **No internet in MVP** limits reach but is the product's identity. Opt-in cloud sync is a v0.4+ feature.
@@ -448,18 +452,18 @@ The initial design used **Tauri 2 + Rust backend + Excalidraw/Konva + Yjs (JS)**
 | Term | Definition |
 |---|---|
 | **ADR** | Architecture Decision Record — a short document capturing a decision, its context, and consequences. |
-| **Awareness** | Yjs protocol for ephemeral per-client state (cursors, presence, in-progress strokes). Not persisted, not merged. |
+| **Ephemeral state** | Short-lived state per member: cursors, presence, and strokes in progress. Not saved in the board. In code: Loro's `EphemeralStore`. |
 | **CRDT** | Conflict-free Replicated Data Type — data structure that merges concurrent edits deterministically. |
 | **Host** | The machine that advertises the session and runs the relay/persistence. |
 | **mDNS** | Multicast DNS — zero-configuration discovery on the local network (Bonjour, Avahi). |
 | **Palm rejection** | Ignoring touch input while a pen is active so the user's hand doesn't draw. |
 | **Pen-only mode** | App-level policy that ignores touch drawing while a pen is active. Two-finger pan and pinch zoom still work. |
 | **RDP** | Ramer–Douglas–Peucker — polyline simplification algorithm used to shrink committed strokes. |
-| **State vector** | Yjs summary of which updates a client has seen; used to compute minimal diffs on reconnect. |
+| **Version vector** | Loro's summary of which updates a member has seen; used to send only the difference on reconnect. Yjs and older Nibroom documents call it a state vector. |
 | **Stylet** | Flutter package providing cross-platform stylus input (pressure, tilt, rotation, gestures, predictions). |
-| **Y.Doc** | A Yjs document — the CRDT container that holds shared types. |
-| **Y.Text** | A Yjs shared text type supporting character-level concurrent editing. |
-| **Y.UndoManager** | Yjs undo/redo manager, scoped to specific origins so each user undoes only their own edits. |
+| **LoroDoc** | A Loro document, which holds the board's shared data. |
+| **LoroText** | Loro's shared text type, for several people typing in the same text. |
+| **UndoManager** | Loro's undo and redo. It records only this member's own edits. |
 
 ---
 
@@ -469,9 +473,7 @@ The initial design used **Tauri 2 + Rust backend + Excalidraw/Konva + Yjs (JS)**
 
 - **Flutter** — cross-platform UI toolkit (flutter.dev)
 - **Stylet** — cross-platform stylus input for Flutter (pressure, tilt, rotation, Apple Pencil gestures, predictions)
-- **yjs_dart** — pure-Dart port of Yjs
-- **yrs** — Rust port of Yjs; target for `yrs-dart` FFI migration
-- **Loro** — alternative CRDT with a Rust core and Dart bindings
+- **Loro** — CRDT library with a Rust core, used through our fork of `loro_crdt` (ADR-004)
 - **sqflite** — SQLite plugin for Flutter (Android, iOS, macOS)
 - **sqflite_common_ffi** — FFI-based sqflite implementation, used on Windows and Linux
 - **cryptography** — Dart package for AES-GCM, HKDF, and other primitives

@@ -1,7 +1,7 @@
 # Q1: CRDT spike
 
-**Status:** Draft. All four libraries are tested. **Recommended: Loro, on version 1.21.3 or later** ([round 2](#round-2-loro-and-yrs-dart)). Not decided yet; the decision becomes ADR-004.
-**Decides:** which CRDT library Nibroom uses. The result becomes ADR-004.
+**Status:** Accepted. The decision is **Loro 1.21.3 through our fork of `loro_crdt`**, recorded in [ADR-004](../adr/ADR-004-crdt.md). This document has the details behind it ([results](#round-2-loro-and-yrs-dart)).
+**Decides:** which CRDT library Nibroom uses.
 **Limit:** one day.
 
 ## Round 2: Loro and yrs-dart
@@ -35,10 +35,10 @@ Run on 2026-12-25, on Windows with Dart 3.14.1 and Rust 1.90.0 (Loro) or 1.100.1
 | Presence is not stored in the board, and returns after a reconnect (addition B) | PASS | PASS |
 | Export to plain JSON, rebuilt in the other library (addition F) | PASS | PASS |
 | 8. Official Yjs | FAIL, as expected: a different format. Warning only | Same |
-| 10,000 elements: new peer applies | 0.23 s (target 1 s) | Not measured |
-| 10,000 elements: peer missing 100 | 2.8 ms, slowest 109 ms | Not measured |
-| 10,000 elements: encode, size | 92 ms, 18.1 MB | Not measured |
-| Updates per second, 10,000 elements | 7,194 (target 100) | Not measured |
+| 10,000 elements: new peer applies | 0.23 s (target 1 s) | 0.19 s |
+| 10,000 elements: peer missing 100 | 2.8 ms, slowest 109 ms | 2.2 ms, slowest 167 ms |
+| 10,000 elements: encode, size | 92 ms, 18.1 MB | 75 ms, 18.1 MB |
+| Updates per second, 10,000 elements | 7,194 (target 100) | 10,417 |
 
 ### `yrs-dart` 0.1.0
 
@@ -153,16 +153,16 @@ What is lost: edit history, undo history, and merging with older copies. An impo
 | Saved boards | Loro's own format | Yjs format |
 | Build time | Slower | Faster |
 
-**For ADR-004**
+**Passed on to ADR-004**
 - Check each received update before applying it to the open board, or reload the last good copy after an error. The next bug of this kind is likely.
 - Offer the update to the binding's author first. That is a message outside this project, so it needs approval.
 - Our CI has to build all five platforms and run this suite on each Loro update.
 
 **Checks on the tests:** removing one update makes Loro fail all 200 convergence seeds. Tracking other people's edits in undo can't be switched on in either library, so that check wasn't possible.
 
-**Not covered:** phones, a real network, memory use, Flutter, saved files between Loro versions, and speed on Loro 1.21.3.
+**Not covered:** phones, a real network, memory use, Flutter, and saved files between Loro versions.
 
-**Run it again** from `spike/q1`: `CRDT=loro dart test`. For `yrs-dart`, build its library first and put it in `build/`. The updated Loro binding is not in the repo: change `=1.16.2` to `=1.21.3` twice in its `native/Cargo.toml`, and add `?` after `export_json_updates(&start, &end)` in `native/src/doc.rs`. `bin/undo_crash.dart` repeats the crash, and `attack/` sends damaged updates straight to each Rust library.
+**Run it again** from `spike/q1`: `dart test` tests Loro 1.21.3 through the fork. For the published version, set `loro_crdt: 0.1.0` in `pubspec.yaml`. For `yrs-dart`, build its library first, put it in `build/`, and set `CRDT=yrs`. `bin/undo_crash.dart` repeats the crash, and `attack/` sends damaged updates straight to each Rust library.
 
 ## Round 1: the pure-Dart libraries
 

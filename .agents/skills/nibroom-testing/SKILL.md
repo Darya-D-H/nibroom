@@ -48,19 +48,31 @@ All are in `spike/q3/test/`.
 ### Fake network
 The `Network` class in the Q3 test stands in for mDNS. It can split devices into groups, and it keeps listing dead hosts, as mDNS caches do.
 
-### Convergence property test (not written yet)
-Apply the same random edits to several documents in different orders, then check that the final states are identical. First needed for the CRDT spike.
+### The Q1 spike tests
+All are in `spike/q1/test/`. `CRDT` selects the library; the default is Loro.
+- **Convergence:** three boards make random edits, and a fourth receives every update shuffled, some twice. All must be equal, for 200 fixed seeds. A second run mixes in undo and redo.
+- **Damaged updates:** 2,000 updates with random bytes changed. The board must still work after each. Recompute Loro's checksum after changing bytes, as an attacker would. Otherwise, the checksum rejects everything and the test proves nothing.
+- **Crafted updates:** unknown root, wrong content in our roots, a sub-document, nested text, and updates that arrive early.
+- **Undo:** each kind of edit, own edits only, across boards that sync in between, and after saving and reopening.
+- **Ephemeral presence** (`EphemeralStore`): arrives, is not in the board data, and works after a reconnect.
+- **JSON export:** rebuild a board from it and compare.
+
+Mutation check: `BREAK=drop` removes one update, and convergence must fail.
+
+What failure looked like in the rejected libraries: `yrs-dart` brought deleted elements back only when updates were shuffled, so a test with updates in order passes. Its undo crashed the whole process only in some runs, so repeat such tests.
 
 ## Anti-patterns
 - Testing loops with two hosts: two linked hosts form a line, which can't loop. Use three.
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
 
 ## Decisions that affect this
-- ADR-001: Application stack. The CRDT choice depends on the convergence test at the Phase 0 gate. It also records the license of Dart's `test` package (development only).
+- ADR-001: Application stack. It records the license of Dart's `test` package (development only).
 - ADR-002: Board identity and keys. The Q7 tests are its evidence.
 - ADR-003: Host migration. The Q3 tests are its evidence.
+- ADR-004: CRDT library. The Q1 tests are its evidence.
 
 ## Open questions
+- Adversarial damaged updates: updates built with detailed knowledge of Loro's format (v0.2)
 - Fault injection (`toxiproxy` or `tc netem`): set up with the first sync spike
 - Pen test matrix: iPad, Galaxy Tab, Surface, Wacom (with the pen spike)
 - Platform smoke checklist: build, launch, draw, join (with the first Flutter build)

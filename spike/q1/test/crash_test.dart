@@ -10,25 +10,23 @@ import 'package:test/test.dart';
 const stroke = {'type': 'stroke', 'points': [1, 2, 3, 4]};
 
 void main() {
-  final only = Platform.environment['CRDT'];
-  for (final name in only == null ? libraries.keys : [only]) {
-    void t(String title, String Function(Make) body) =>
-        test(title, () async {
-          final r = await guarded(name, body);
-          if (r.isNotEmpty) print('$name $title: $r');
-        });
+  final name = Platform.environment['CRDT'] ?? 'loro';
+  void t(String title, String Function(Make) body) =>
+      test(title, () async {
+        final r = await guarded(name, body);
+        if (r.isNotEmpty) print('$name $title: $r');
+      });
 
-    group(name, () {
-      t('3a root text never registered, then asked for', rootText);
-      t('A1 crafted update with an unknown root', craftedRoot);
-      t('A2 crafted update with the wrong kind of content in our roots', wrongKind);
-      t('A3 damaged updates', damaged);
-      t('A4 crafted update holding a sub-document', subDocument);
-      t('B nested text, element unknown to the receiver', nested);
-      t('C1 updates arrive before the ones they need', pending);
-      t('C2 receiver has not created the roots yet', rootsLate);
-    });
-  }
+  group(name, () {
+    t('3a root text never registered, then asked for', rootText);
+    t('A1 crafted update with an unknown root', craftedRoot);
+    t('A2 crafted update with the wrong kind of content in our roots', wrongKind);
+    t('A3 damaged updates', damaged);
+    t('A4 crafted update holding a sub-document', subDocument);
+    t('B nested text, element unknown to the receiver', nested);
+    t('C1 updates arrive before the ones they need', pending);
+    t('C2 receiver has not created the roots yet', rootsLate);
+  });
 }
 
 String rootText(Make make) {
