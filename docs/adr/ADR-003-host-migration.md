@@ -48,7 +48,7 @@ The attacker knows the protocol, can use the network, and may be an approved mem
 
 **What is not kept**
 - No member list. `K_b` is membership; the host knows only its current connections, for the presence sidebar.
-- No handover of snapshots. A new host starts from its own copy (input to ADR-006 and Q10).
+- No handover of snapshots. A new host starts from its own copy (input to ADR-007 and Q10).
 
 ## Consequences
 

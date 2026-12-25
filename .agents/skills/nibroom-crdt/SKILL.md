@@ -14,12 +14,24 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 ## Rules
 
 **Library**
-- Loro 1.21.3 through our fork, `github.com/Darya-D-H/loro_crdt`. Depend on a tag (now `v0.1.1`), never a branch. Don't use the pub.dev package: it contains Loro 1.16.2, where a damaged update can break an open board.
-- Keep the fork minimal: version numbers, what a new version needs to compile, and tests.
+- Loro 1.21.3 through our fork, `github.com/Darya-D-H/loro_crdt`. Depend on a tag (now `v0.1.2`), never a branch. Don't use the pub.dev package: it contains Loro 1.16.2, where a damaged update can break an open board.
+- Keep the fork minimal. It now contains three small edits (two Loro version numbers and one character), the limit on nested values, and two tests (damaged updates, nested values). Keep the limit when merging from upstream.
 - Phase 1 reminder: the fork's prebuilt web module still contains Loro 1.16.2. Rebuild it before any web client work.
-- Upgrade at once for a security fix, and for a bug that affects Nibroom. Any other Loro release needs a reason. Cherry-pick relevant upstream fixes. Run the whole Q1 suite every time (`verify`).
+- Upgrade at once for a security fix, and for a bug that affects Nibroom. Any other Loro release needs a reason. Cherry-pick relevant upstream fixes. Run the whole Q1 and Q5 suites every time (`verify`).
 - Never modify Loro's MPL-2.0 libraries (`imbl`, `imbl-sized-chunks`). When a Loro upgrade changes them, update `NOTICE`.
 - Sticky note text is `LoroText`. Positions are UTF-16, as in Flutter.
+
+**Element model (ADR-005)**
+- `elements` is a `LoroMap` from id to one `LoroMap` per element. `order` is a `LoroMovableList` of ids, back to front. Refer to elements by id, never by position. Fields per type: `docs/design/Q5-element-model.md`, section C.
+- Delete by setting `deleted: true`. Delete wins over edits, and undo can bring the element back. **No code path removes an element or an entry in `order`.** Deleted content stays in the file until Q10.
+- Create in two commits: first the complete element with `deleted: true` and origin `new`, which the undo manager ignores; then `deleted: false`. One commit loses other people's text on undo.
+- Write single fields, never a whole element. Keep unknown types and fields; draw an unknown type as a grey box.
+- Check every value when reading. Skip bad elements, and never repair the document.
+- No author or timestamps in v0.1. The `image` type is in the schema (hash in `asset`); drawing it comes in v0.2.
+- Set the undo manager's `mergeInterval` to zero. One commit is one undo step.
+- Undo skips a change that someone has overwritten, and undoes the step before. The app should show what an undo did.
+- Known limitation: if two people erase the same letters at once and both undo, the letters come back twice.
+- Update only what changed on screen. Reading 10,000 elements takes about 0.2 s.
 
 **Board data**
 - `.nibroom` stores CRDT state, not only JSON. Two copies with the same `boardId` must merge without duplicating elements.
@@ -27,7 +39,8 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - A failed `member` proof never syncs local work, in either direction. Sync starts only after WELCOME.
 - A board must always export to neutral JSON: elements, order, text, and metadata. That is the way out if the CRDT library ever has to change: export, then re-import. The spike tested elements, order, and text; metadata doesn't exist yet. Don't add an interface to swap libraries; their data formats differ.
 - Strokes and drags in progress, cursors, and presence are ephemeral state. They go through `EphemeralStore`, not the board document. Commit on pointer-up.
-- `EphemeralStore` can ignore a second write to the same key within one millisecond.
+- `EphemeralStore` silently drops a second write to the same key in the same millisecond. Leave 2 ms between them, timed with a `Stopwatch`; on Windows, Dart's clock can differ from Loro's. See `spike/q5/lib/presence.dart`.
+- `EphemeralStore` compares the sender's clock with ours. With the default timeout of 30 seconds, a device with a slow clock is invisible. Use one store per member with a one-year timeout, and drop it when the member leaves.
 - Each user undoes only their own edits. Loro's `UndoManager` does this, also after syncing with others. Undo history is not saved with the board.
 - If importing an update fails, follow the damaged-update rule in `nibroom-security`.
 - Store snapshots plus recent updates, never an endless update log.
@@ -47,8 +60,9 @@ Ask whether to merge or open a separate copy. A separate copy gets a new `boardI
 - ADR-002: Board identity and keys
 - ADR-003: Host migration
 - ADR-004: CRDT library. Loro, the fork, the upgrade policy, and MPL-2.0
+- ADR-005: Canvas element model
 
 ## Open questions
-- Element model (Q5). Draft: `docs/design/Q5-element-model.md`
+- Cleaning up deleted content and history, and a size limit (Q10)
 - Keep the fork or write our own binding, if upstream is still quiet by v0.2
-- The spec's `updates` and `snapshots` tables use `session_id`, but a session is now one hosting run. They probably need `board_id` (Q10; ADR-006, planned)
+- The spec's `updates` and `snapshots` tables use `session_id`, but a session is now one hosting run. They probably need `board_id` (Q10; ADR-007, planned)

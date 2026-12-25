@@ -16,7 +16,7 @@ description: Discovery, the join handshake, reconnecting, and host migration. Ap
 - `boardId` lasts for the life of the board. `sessionId` lasts for one hosting run.
 - `pin`, `qr`, and `member` modes share the same handshake code. Only the input secret and the steps after the proof differ.
 - Send nothing about the board's contents before WELCOME.
-- Cursors, presence, and strokes in progress are ephemeral state (`EphemeralStore`). Send them encrypted like everything else, never save them, and send them again after a reconnect.
+- Cursors, presence, and strokes in progress are ephemeral state (`EphemeralStore`). Send them encrypted like everything else, never save them, and send them again after a reconnect. The host labels each message with its sender, and a member can only change their own state.
 - Include the protocol version in the handshake, so a downgrade fails.
 
 ## Patterns
@@ -67,7 +67,8 @@ Any member can host: advertise the same `boardId` with a new `sessionId`, PIN, Q
 - ADR-002: Board identity and keys
 - ADR-003: Host migration
 - ADR-004: CRDT library
+- ADR-005: Canvas element model
 
 ## Open questions
 - Fallback when discovery fails (Q4)
-- Transport and message format (ADR-005, planned)
+- Transport and message format (ADR-006, planned)

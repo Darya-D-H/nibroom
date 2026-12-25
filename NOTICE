@@ -20,5 +20,5 @@ later (https://www.mozilla.org/MPL/2.0/). Nibroom does not modify them.
   Repository: https://github.com/jneem/imbl-sized-chunks
 
 The licenses of all Rust libraries compiled into loro_crdt are in
-packages/loro_crdt/THIRD_PARTY_NOTICES.md in the fork, tag v0.1.1.
+packages/loro_crdt/THIRD_PARTY_NOTICES.md in the fork, tag v0.1.2.
 Released apps must include that file.

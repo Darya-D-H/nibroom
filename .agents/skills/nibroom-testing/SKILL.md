@@ -17,6 +17,7 @@ description: How Nibroom is tested. Apply when writing or changing a test, a spi
 - Give every attack test a control: the same path without the attack must work.
 - When testing that data doesn't leak, inspect what was sent, not only what the receiver reports.
 - Send PIN guesses in parallel as well as one by one.
+- **Never write a passing test for wrong behavior.** State the right behavior, tag the test `known-issue`, and skip it in `dart_test.yaml` with a link to the ADR that accepts it. Example: `spike/q5`.
 
 ## Patterns
 ### Attack proxy
@@ -61,6 +62,19 @@ Mutation check: `BREAK=drop` removes one update, and convergence must fail.
 
 What failure looked like in the rejected libraries: `yrs-dart` brought deleted elements back only when updates were shuffled, so a test with updates in order passes. Its undo crashed the whole process only in some runs, so repeat such tests.
 
+### The Q5 spike tests
+All are in `spike/q5/test/`: 62 tests, one of them skipped as a known issue.
+- **A, concurrent edits:** both peer orders and both delivery orders
+- **B, convergence:** 200 random sessions, and 200 more with undo and redo. Every letter typed is unique, so a lost or doubled one shows up
+- **C, undo; D, z-order; E, text; F, unknown types and fields; I, both delete**
+- **G, ephemeral state:** wrong clocks, and a draft stroke that is visible exactly once at every step
+- **H, size:** `bin/size.dart`, not part of `dart test`
+- Hostile values, JSON export, and one test over the Q7 connection
+
+Mutation checks: `BREAK=remove` really removes elements, and `BREAK=onecommit` creates them in one commit. Both must make tests fail.
+
+The test for deeply nested values is in the fork: `packages/loro_crdt/test/nested_values_test.dart`.
+
 ## Anti-patterns
 - Testing loops with two hosts: two linked hosts form a line, which can't loop. Use three.
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
@@ -70,6 +84,7 @@ What failure looked like in the rejected libraries: `yrs-dart` brought deleted e
 - ADR-002: Board identity and keys. The Q7 tests are its evidence.
 - ADR-003: Host migration. The Q3 tests are its evidence.
 - ADR-004: CRDT library. The Q1 tests are its evidence.
+- ADR-005: Canvas element model. The Q5 tests are its evidence.
 
 ## Open questions
 - Adversarial damaged updates: updates built with detailed knowledge of Loro's format (v0.2)

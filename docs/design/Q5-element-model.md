@@ -1,6 +1,6 @@
 # Q5: Canvas element model
 
-**Status:** Draft. The [spike](#l-spike-results) ran on 2026-12-25 and found two blockers, both still open. The three choices at the end are decided. Not accepted yet.
+**Status:** Accepted, recorded in [ADR-005](../adr/ADR-005-element-model.md). The [spike](#l-spike-results) found two blockers. One is fixed; the other is accepted as a known limitation.
 **Assumes:** Loro 1.21.3 ([ADR-004](../adr/ADR-004-crdt.md)), and a [public attacker](../threat-model.md): anyone who holds the board key can send any update.
 
 **Labels:** *measured* means tried on Loro 1.21.3 on one Windows desktop, in `spike/q5` or with earlier throwaway code. *Calculated* means worked out from those numbers. Everything else is design.
@@ -157,7 +157,7 @@ Removing elements would break your own blocker rule: no delete and edit race may
 
 - `text` is a `LoroText` inside the element's map. This works, and typing by two people merges letter by letter (measured).
 - Undo removes only your own letters, also when someone typed next to them (measured).
-- **Open blocker:** if two people erase the same letters at the same time and both press undo, the letters come back twice. "hello" becomes "hehello" (measured). Loro's undo types erased letters again as new ones. Nothing is lost.
+- **Known limitation:** if two people erase the same letters at the same time and both press undo, the letters come back twice. "hello" becomes "hehello" (measured). Loro's undo types erased letters again as new ones. Nothing is lost.
 - The element's creator adds the `LoroText` once. Nobody replaces it later: if two people did, one version of the text would disappear.
 - Send each edit as it is typed, not when the field loses focus. Otherwise people can't type together live. Losing focus only ends the undo step.
 - Positions are UTF-16, as in Flutter.
@@ -262,7 +262,7 @@ Undo then only hides the element, and redo shows it again with B's text (measure
 | Whole stroke, 2,400 points (10 seconds at 240 Hz) | 650 KB/s |
 | Last chunk only, 128 points | 35 KB/s at most |
 
-(Calculated from measured message sizes.) Someone who joins or reconnects gets everything once. Rule 2 needs a sender label in the protocol; that goes into the transport ADR (ADR-006 after the renumbering below).
+(Calculated from measured message sizes.) Someone who joins or reconnects gets everything once. Rule 2 needs a sender label in the protocol; that goes into the transport ADR (ADR-006).
 
 ## K. Sizes
 
@@ -298,12 +298,12 @@ Measured in the spike with a compiled program. Smooth random strokes of 100 poin
 
 ## L. Spike results
 
-Dart command-line tests in `spike/q5`: 62 tests, all green in three full runs in a row. **Green does not mean no blockers.** The doubled text is written down in a test as the current behavior, and the crash is not in the public tests at all.
+Dart command-line tests in `spike/q5`: 62 tests. 61 pass, and one is skipped as a known issue.
 
-### Open blockers
+### Blockers found
 
-1. **A crafted update can close the whole app,** and again each time the board is opened. Anyone with the board key can send one. The cause is known, and a small fix works in a private copy. The details stay private until a fixed version is published.
-2. **Text can be doubled** when two people erase the same letters at the same time and both undo (see F).
+1. **Fixed: a crafted update could crash the app,** and again each time the board was opened. The cause was a value nested thousands of levels deep. Fork `v0.1.2` limits the depth, and its test is in the fork.
+2. **Accepted as a warning: text can be doubled** when two people erase the same letters at the same time and both undo (see F). The test states the right behavior, is tagged `known-issue`, and is skipped.
 
 ### Results
 
@@ -318,7 +318,7 @@ All results are measured.
 | Reorder against delete | PASS, order kept without the deleted element |
 | **B. Random sessions,** three people, 80 steps each, a fourth joins late with shuffled and repeated updates | |
 | 200 sessions with every kind of edit | PASS, boards equal, no element or letter lost or doubled |
-| 200 sessions with 3,156 undos and redos | PASS for equal boards and no lost data. One letter doubled, by blocker 2 |
+| 200 sessions with 3,156 undos and redos | PASS for equal boards and no lost data. One letter doubled, by known issue 2 |
 | **C. Undo** | |
 | One edit; several elements in one step; after reconnecting; after remote edits | PASS |
 | Undo and redo of a creation while someone types in it | PASS, their text is kept |
@@ -329,7 +329,7 @@ All results are measured.
 | **E. Text** | |
 | Two people type in one note, with emoji | PASS, nothing lost or doubled |
 | Undo one letter; text is in the document, not ephemeral | PASS |
-| Both erase the same letters, both undo | **FAIL, blocker 2** |
+| Both erase the same letters, both undo | **FAIL, accepted as a warning** |
 | **F. Schema** | |
 | Unknown type, unknown field, missing `author` | PASS |
 | **G. Ephemeral state** | |
@@ -344,7 +344,7 @@ All results are measured.
 | History only grows | Confirmed, left to Q10 |
 | **I. Both delete the same element** | WARNING as expected: neither undo restores it, nothing else breaks |
 | **Hostile values:** wrong types, missing fields, numbers that aren't finite, broken `order` | PASS, everything else is still drawn |
-| **One crafted update** | **FAIL, blocker 1** |
+| **A value nested thousands of levels deep** | **FAIL** with fork `v0.1.1`, PASS with `v0.1.2` |
 | **JSON export and rebuild** | PASS |
 | **Two processes over the Q7 connection** | PASS |
 
@@ -358,9 +358,7 @@ All results are measured.
 2. **No author or time on elements in v0.1.** If v0.2 adds `author`, older elements show "unknown author".
 3. **Images:** the `image` type and `asset` are in the v0.1 schema, drawing comes in v0.2.
 
-## If accepted, Turn 4 changes
+## Passed on
 
-- **Spec:** 2.5 (what is committed), 3.1 (erasing hides), 3.5 (deleted content stays in the file), 3.6 (`meta.schema`; no trimmed history).
-- **Skills:** `nibroom-crdt` (this model and its rules), `nibroom-networking` (sender label, one store per member), `nibroom-testing`, `nibroom-security` (checking values), `verify`.
-- **For other questions:** Q10 gets history trimming, image cleanup, and the clean export. The transport ADR gets the sender label.
-- **ADR numbers:** ADR-005 becomes this element model, ADR-006 transport (was 005), ADR-007 persistence (was 006). Update spec 4.2 and the reference in `nibroom-crdt`.
+- **Q10:** deleted content, history trimming, image cleanup, a size limit, and a clean export.
+- **ADR-006 (transport):** the sender label on ephemeral messages.

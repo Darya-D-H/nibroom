@@ -349,8 +349,7 @@ void main() {
       a.type('n', 5, '!');
       expect(only(Board(2)..apply(a.updates())).text, 'hello!');
     });
-    test('both erase the same letters and both undo: they come back twice', () {
-      // Known gap: each undo types the letters again. Nothing is lost.
+    test('both erase the same letters and both undo: they come back once', () {
       final (a, b) = pair(note);
       a.erase('n', 0, 2);
       b.erase('n', 0, 2);
@@ -360,8 +359,8 @@ void main() {
       expect(only(b).text, 'hello');
       b.undo();
       sync(a, b);
-      expect(only(a).text, 'hehello');
-    });
+      expect(only(a).text, 'hello'); // fails today with 'hehello'
+    }, tags: 'known-issue');
   });
 
   group('F schema', () {

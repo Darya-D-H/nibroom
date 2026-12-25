@@ -126,9 +126,9 @@ LoroDoc commit (elements map)
 | `loro_crdt` is a one-person binding whose author hasn't answered pull requests since November 2026 | We use our own small fork, with an upgrade policy (ADR-004). If upstream stays quiet by v0.2, keep the fork or write our own binding |
 | The Loro binding is tested only on Windows, and has no prebuilt native binaries | CI for all five platforms in Phase 1. Contributors need Rust |
 | Loro contains MPL-2.0 libraries that can't be removed | List them in `NOTICE`, include their license texts in releases, and never modify their files (ADR-004) |
-| A hostile update built with detailed knowledge of Loro's format could crash the import; only random damage and a few crafted cases are tested | Catch the error, close the connection, and reload the last good copy. Dedicated test in v0.2 |
+| A hostile update built with detailed knowledge of Loro's format could crash the import; only random damage and a few crafted cases are tested | Catch the error, close the connection, and reload the last good copy. That can't catch a crash of the whole process; the one we found is fixed in our fork (ADR-005). Dedicated test in v0.2 |
 | Stylet is a young, single-maintainer package (0.1.x) with unmerged fixes for native input on [iPad](https://github.com/focale-editor/stylet/pull/2) and [Windows](https://github.com/focale-editor/stylet/pull/4) | Risk accepted: no mature cross-platform alternative exists. If Stylet fails on a platform in Phase 2, use a native bridge on that platform only (`UITouch` on iOS, plus `UIPencilInteraction` for double-tap/squeeze; `WM_POINTER` on Windows; `MotionEvent` on Android), covering only pressure, eraser end, and palm rejection |
-| CRDT performance at large board sizes | Snapshot + tail log from day one. Measured on a desktop: 10,000 elements load in 0.19 s (ADR-004). Phones and memory use are untested |
+| CRDT performance at large board sizes | Snapshot + tail log from day one. Measured on a desktop: 10,000 elements load in 0.3 s and 50,000 in 0.9 s; 100,000 take 3.2 s and 1.2 GB of memory (ADR-005). Q10 needs a size limit. Phones are untested |
 | mDNS blocked, but devices can still reach each other | Manual `IP:port` + QR fallback from day one |
 | AP isolation blocks all device-to-device traffic, so manual `IP:port` and QR fail too | Hotspot fallback: one device runs a hotspot and the others join it. Working over guest Wi-Fi that isolates devices is a non-goal |
 | Apple Pencil predicted points differ from definitive | Stylet separates predictions and corrections; never commit predictions to the CRDT |
@@ -164,7 +164,9 @@ LoroDoc commit (elements map)
 - Selection: single click, marquee, lasso.
 - Move, resize, rotate.
 - Z-order (bring forward/back).
-- Undo/redo **per user** (Loro's `UndoManager`, which records only local edits).
+- **Element model** (ADR-005): a `LoroMap` from id to one `LoroMap` per element, plus a `LoroMovableList` of ids for the z-order. No author or timestamps in v0.1. The `image` type is in the schema only; drawing images comes in v0.2.
+- **Tombstone delete:** deleting hides an element and never removes it. Delete wins over edits made at the same time.
+- Undo/redo **per user** (Loro's `UndoManager`, which records only local edits). Undoing a delete brings the element back, with edits others made meanwhile.
 - Grid + snap-to-grid (toggle).
 
 **Collaboration**
@@ -280,6 +282,7 @@ LoroDoc commit (elements map)
 - SQLite schema: `sessions`, `updates(session_id, seq, blob, ts)`, `snapshots(session_id, version_vector, blob)`, `assets(hash, path, mime)`.
 - Update and snapshot blobs are Loro exports (`LoroDoc.export`).
 - Snapshot every N updates or on idle; replay tail on restart.
+- Deleted elements and edit history stay in the board and in `.nibroom` files. Cleaning them up (tombstone GC) is part of Q10.
 - The board key lives in the app's private database, never in a `.nibroom` file (ADR-002).
 - Export formats: PNG, SVG, JSON, `.nibroom` (zip of `boardId`, Loro document state, and assets).
 - Import: `.nibroom`, JSON, PNG/SVG as image. A JSON import gets a new `boardId`; otherwise, merging would duplicate its elements.
@@ -321,7 +324,7 @@ LoroDoc commit (elements map)
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-transport.md` (WS → WebRTC mesh), `ADR-006-persistence.md` (SQLite update log + snapshot).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (planned; WS → WebRTC mesh), `ADR-007-persistence.md` (planned, Q10; SQLite update log + snapshot).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
 - **Protocol spec**: join handshake, version-vector exchange, ephemeral state message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.

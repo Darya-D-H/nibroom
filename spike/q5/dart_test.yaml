@@ -1,0 +1,5 @@
+# These tests state the right behavior, which we don't have yet.
+# To run them: dart test --run-skipped -t known-issue
+tags:
+  known-issue:
+    skip: "Known issue, see ADR-005"

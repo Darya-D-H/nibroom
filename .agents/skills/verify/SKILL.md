@@ -11,7 +11,7 @@ description: The commands that prove Nibroom works. Apply before saying a change
 
 ## Rules
 - Run the command and read its output. Don't report a result you haven't seen.
-- Passing means exit code 0 and no skipped tests.
+- Passing means exit code 0 and no skipped tests, except those tagged `known-issue`.
 
 ## Patterns
 ### Q7 handshake spike
@@ -53,9 +53,22 @@ dart analyze
 dart test
 ```
 
-It tests Loro through our fork. The first run compiles the Rust library, which took about 5 minutes; later runs take seconds. All 22 tests must pass. Printed Rust panic messages are not failures; the result line counts. It has only been run on Windows.
+It tests Loro through our fork, tag `v0.1.2`. The first run compiles the Rust library, which took about 5 minutes; later runs take seconds. All 22 tests must pass. Printed Rust panic messages are not failures; the result line counts. It has only been run on Windows.
 
 Run it after every change to the Loro version or the fork.
+
+### Q5 element model spike
+Needs Rust, like Q1. Run from `spike/q5`:
+
+```
+dart pub get
+dart analyze
+dart test
+```
+
+61 tests must pass and one must be skipped as a known issue. To run that one: `dart test --run-skipped -t known-issue`. It fails today. It has only been run on Windows.
+
+Run it after every change to the Loro version, the fork, or the Q7 handshake.
 
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
@@ -65,6 +78,7 @@ Run it after every change to the Loro version or the fork.
 - ADR-002: Board identity and keys. The Q7 spike is its evidence.
 - ADR-003: Host migration. The Q3 spike is its evidence.
 - ADR-004: CRDT library. The Q1 spike is its evidence.
+- ADR-005: Canvas element model. The Q5 spike is its evidence.
 
 ## Open questions
 - Build commands per platform (with the first Flutter project)

@@ -8,7 +8,7 @@ dependencies:
   loro_crdt:
     git:
       url: https://github.com/Darya-D-H/loro_crdt.git
-      ref: v0.1.1
+      ref: v0.1.2
       path: packages/loro_crdt
   yjs_dart: 1.1.15
   yrs:

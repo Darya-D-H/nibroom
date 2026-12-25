@@ -189,11 +189,11 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/loro_crdt"
-      ref: "v0.1.1"
-      resolved-ref: deba33080070f25f7ca4923080265f83056fd96e
+      ref: "v0.1.2"
+      resolved-ref: "779e1eddbae09dae4505ed216b91ed87f5d5713f"
       url: "https://github.com/Darya-D-H/loro_crdt.git"
     source: git
-    version: "0.1.1"
+    version: "0.1.2"
   matcher:
     dependency: transitive
     description:

@@ -154,14 +154,9 @@ implementation begins.
 - What is shown on the host screen to make manual `IP:port` entry trivial?
 
 ### Q5 — Canvas element model
-**Draft:** [docs/design/Q5-element-model.md](docs/design/Q5-element-model.md)
-- Which Loro containers hold the elements and the z-order?
-- What identifies an element, and which fields does each type have?
-- What happens when people edit, reorder, or delete the same element at once?
-- What does undo cover, and what is one step?
-- What is ephemeral, and what is committed when?
-- How do older apps handle unknown types and fields?
-- How large can a stroke and a board get?
+**Answered (2026-12-25):** a map of elements plus a list of ids for the z-order;
+deleting hides, never removes. See
+[ADR-005](docs/adr/ADR-005-element-model.md).
 
 ### Q6 — MVP scope
 - If we had to ship in 3 weeks instead of 8, what would you cut first?
@@ -201,7 +196,7 @@ implementation begins.
   not checked yet; check them before public launch.
 - `SECURITY.md` and public threat model document — required?
 
-### Q10 — Persistence design (input to ADR-006)
+### Q10 — Persistence design (input to ADR-007)
 - Schema: `board_id` vs `session_id` as primary key. Updates and snapshots
   must survive host migration without splitting history.
 - Compaction policy: snapshot every N updates or on idle — what's N,
@@ -212,6 +207,9 @@ implementation begins.
   how are assets garbage-collected?
 - Import/export: JSON import gets new `board_id` (Q7 rule); `.nibroom` keeps
   `board_id` — how does the import path enforce this?
+- Deleted elements stay in the file and history only grows (ADR-005). How are
+  they cleaned up without refusing the edits of members who were offline?
+- Size limit: 100,000 elements took 3.2 s to load and 1.2 GB of memory.
 - Encryption at rest: v0.2 passphrase — what does it encrypt, how does
   it interact with `board_id`?
 
@@ -286,7 +284,7 @@ version-vector flow, host migration protocol.
   commit behavior
 
 **First created in:** Turn 4 (after ADR-002). Expanded after ADR-003 host
-migration, ADR-005 transport, and Q4.
+migration, ADR-006 transport, and Q4.
 
 ### `nibroom-testing`
 **Purpose:** Convergence property tests, fault-injection harness, platform

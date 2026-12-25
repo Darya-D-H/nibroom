@@ -33,6 +33,8 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 - If importing an update fails or crashes: catch it, close that connection, and keep the local board readable.
 - After such an error, reload the last good copy. The open document can be broken even though the error was caught.
 - Never save or forward an update that failed to import.
+- Some crashes can't be caught, such as a stack overflow. A deeply nested value caused one in the binding and stopped the whole app. Our fork cuts values at 128 levels from `v0.1.2` on, so never use an older version or the pub.dev package.
+- The fork is public and carries this security fix. The notice to the upstream author is pending (ADR-005). Never describe a vulnerability in a public issue.
 
 **Kicking**
 - Replace `K_b`, send it to the remaining connected members, and replace the PIN and QR code. Don't use a device-fingerprint blocklist: a modified client can report any fingerprint.
@@ -69,6 +71,7 @@ What the package doesn't do for us:
 - ADR-002: Board identity and keys. See it for the risks and alternatives.
 - ADR-003: Host migration
 - ADR-004: CRDT library
+- ADR-005: Canvas element model. It has the crash and its disclosure.
 
 ## Open questions
 - Who does the outside review, and when

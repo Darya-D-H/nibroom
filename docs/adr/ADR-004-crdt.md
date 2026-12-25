@@ -12,13 +12,13 @@ The full results are in the [Q1 design](../design/Q1-crdt-spike.md). The code is
 
 ## Decision
 
-**Loro 1.21.3, through our fork [Darya-D-H/loro_crdt](https://github.com/Darya-D-H/loro_crdt), tag `v0.1.1`.**
+**Loro 1.21.3, through our fork [Darya-D-H/loro_crdt](https://github.com/Darya-D-H/loro_crdt), tag `v0.1.2`.**
 
 ```yaml
 loro_crdt:
   git:
     url: https://github.com/Darya-D-H/loro_crdt.git
-    ref: v0.1.1
+    ref: v0.1.2
     path: packages/loro_crdt
 ```
 
@@ -34,8 +34,9 @@ loro_crdt:
 
 **The fork**
 - It is a GitHub fork of [dspiteself/loro-dart](https://github.com/dspiteself/loro-dart), so fixes can be offered upstream.
-- It changes two Loro version numbers from 1.16.2 to 1.21.3, adds one character that the new version needs, and adds the A3 damaged-updates test. The package version, lock file, third-party notices, and README follow from that. Nothing else changes.
-- **Versions:** the package continues upstream's numbering, so upstream 0.1.0 became 0.1.1. The README says which Loro version is inside. Depend on a tag, never a branch.
+- It changes two Loro version numbers from 1.16.2 to 1.21.3, adds one character that the new version needs, and adds the A3 damaged-updates test. The package version, lock file, third-party notices, and README follow from that.
+- `v0.1.2` (2026-12-25) also limits how deeply values can be nested when they are read, with a test. Without it, a crafted update crashed the app ([ADR-005](ADR-005-element-model.md)). This is our first fix to the binding's own code. Nothing else changes.
+- **Versions:** the package continues upstream's numbering, so upstream 0.1.0 became 0.1.1, then 0.1.2. The README says which Loro version is inside. Depend on a tag, never a branch.
 - The prebuilt web module still contains Loro 1.16.2. Nibroom doesn't use it. Rebuild it before any web client.
 - Publishing on pub.dev is a v0.2 question.
 
@@ -96,7 +97,7 @@ Measured on Windows with Dart 3.14.1. "Differ" means that members ended with dif
 - **Platforms:** we have tested only on Windows. Upstream's CI passed on all five platforms, but with Loro 1.16.2. Our fork has not run on macOS, Linux, Android, iOS, or any phone. **Cross-platform CI for the fork is a Phase 1 deliverable;** the upstream workflow comes with it, but is not switched on.
 - **Hostile updates:** random damage with valid checksums, an unknown root, the wrong content in our roots, and a foreign sub-document are tested. Updates built by someone who knows Loro's format in detail are not. Add that test in v0.2.
 - **MPL-2.0 dependencies:** see below.
-- **Memory use** is untested.
+- **Memory use** was untested here. ADR-005 has the numbers.
 - **Same-millisecond writes:** `EphemeralStore` can ignore a second write to the same key within one millisecond.
 - **Format lock-in:** Loro can't read Yjs data. The way out is the JSON export, which is tested. It loses edit and undo history, and an imported board gets a new `boardId`. No boards exist yet, so switching today would cost nothing in converted files.
 
