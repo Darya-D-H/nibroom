@@ -1,6 +1,6 @@
 # Q10: Persistence
 
-**Status:** Draft. The four choices are decided and the [spike](#l-spike-results) has run. It becomes ADR-007 in Turn 4.
+**Status:** Accepted, see [ADR-007](../adr/ADR-007-persistence.md). The [spike](#l-spike-results) passed.
 **Builds on:** [ADR-002](../adr/ADR-002-board-identity-and-keys.md) (`boardId`, `K_b`), [ADR-003](../adr/ADR-003-host-migration.md) (every device keeps its own copy), [ADR-004](../adr/ADR-004-crdt.md) (Loro fork `v0.1.2`), [ADR-005](../adr/ADR-005-element-model.md) (hidden deletes, sizes).
 
 **Labels:** *measured* means tried on one Windows desktop, in `spike/q10`, in the Q5 spike, or with earlier throwaway code. *Calculated* means worked out from those numbers. Everything else is design.
@@ -125,7 +125,7 @@ Compacting writes a new snapshot and deletes the rows it replaces.
 
 **One transaction does it all:**
 
-1. Insert the new snapshot. `upto` is the last update before the first gap.
+1. Insert the new snapshot. `upto` is the last update before the first gap. Read it back and check it with Loro's checksum; an error undoes the whole transaction.
 2. Delete all snapshots except the new one and **the one this board was loaded from, or last wrote**. That is not always the one before it: that one may be the damaged one we just skipped.
 3. Delete the updates that the **older** remaining snapshot contains.
 
@@ -212,7 +212,7 @@ The last row could become a safe v0.2 design, because no edit is lost. It needs 
 | Undo and hidden elements | Gone in the copy |
 | The old board | Stays until someone deletes it. Nothing is lost by copying |
 
-**Copy the elements directly, not through JSON.** The first version used the JSON import, and one hostile value blocked the whole copy. That would have closed the only way to shrink a board.
+**Copy the elements directly, not through JSON.** The first version used the JSON import, and one hostile value blocked the whole copy. That would have closed the only way to shrink a board. An element that can't be copied is skipped and reported. We found no value that causes this, so the test forces it.
 
 ## F. Limits
 
@@ -358,7 +358,7 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 
 ## L. Spike results
 
-63 tests in `spike/q10`, all pass: 59 on the store and files, and 4 that kill the app 50 times each. **No blocker. Two warnings.**
+65 tests in `spike/q10`, all pass: 61 on the store and files, and 4 that kill the app 50 times each. **No blocker. Two warnings.**
 
 | Your list | Result |
 |---|---|
@@ -371,6 +371,7 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 | Undo after a restart | Undoes nothing from the session before. Documented limitation |
 | **D. Recovery:** newest snapshot damaged, cut short, or gone | PASS, complete board from the older one |
 | Both snapshots damaged | PASS after a sync with a member |
+| A new snapshot that was written wrongly | PASS, refused, and the old ones stay |
 | Bad update from a member; update with a missing part | PASS, not saved |
 | Crash while opening (simulated) | PASS, an earlier version opens as a copy |
 | **200 kills** while saving and compacting, 110 of them inside a compaction | PASS, about 50,000 saved strokes, none lost, database never damaged |
@@ -382,9 +383,11 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 | **G. Limits** at 20, 40, and 80 KB | PASS. Each shows its message, edits from others are accepted until the last limit, nothing saved is lost |
 | **H. `asset` field** | PASS. Two elements with one hash count once |
 
-**The tests notice broken rules.** We broke five on purpose, and tests failed each time: reused peer id, compacting past a gap, numbers counted from the remaining rows, keeping a damaged snapshot instead of the good one, and deleting old rows before writing the snapshot.
+**The tests notice broken rules.** We broke six on purpose, and tests failed each time: reused peer id, compacting past a gap, numbers counted from the remaining rows, keeping a damaged snapshot instead of the good one, stopping "Save a copy" at the first bad element, and deleting old rows before writing the snapshot.
 
 ### Times (measured, compiled program, strokes of 100 points)
+
+*First runs, while the computer was slow. In a later run, everything took about two thirds of the time or less; loading took 0.15 s and 1.0 s.*
 
 | | 10,000 | 50,000 |
 |---|---|---|
@@ -396,11 +399,11 @@ A Dart command-line test in `spike/q10`, with the board from `spike/q5`. It uses
 | Check for gaps | 1 ms | 13 ms |
 | Export and read `.nibroom` | 0.4 s and 0.7 s | 1.8 s and 2.9 s |
 | `.nibroom` file | 9.5 MB | 47.3 MB |
-| Save a copy, half deleted | 0.6 s | 4.1 s, before the last change |
+| Save a copy, half deleted (final code, later run) | 0.3 s | 2.1 s |
 
 ### Warnings
 
-1. **50,000 elements take longer than 1 second to load.** Most of it is Loro reading the snapshot, not SQLite. The Q5 program, repeated the same day, was also about 1.5 times slower than before, so the computer was slower too. At 10,000, the design target, there is plenty of room.
+1. **50,000 elements take 1.0 to 1.9 seconds to load.** Most of it is Loro reading the snapshot, not SQLite. The hardware was the same as in Q5, but the Q5 program was also about 1.5 times slower when repeated, so the computer was in a slower state. At 10,000, the design target, there is plenty of room.
 2. **Undo doesn't survive a restart.**
 
 ### Not tested
@@ -416,9 +419,8 @@ Phones, `sqflite` on Android and iOS (the spike used the desktop version), a rea
 3. **Limits: warn at 50 MB, stop adding at 100 MB, stop syncing at 200 MB.** Provisional until we measure phones.
 4. **No image test in the spike.** It checks only the `asset` field.
 
-## If accepted, Turn 4 changes
+## Changes made in Turn 4
 
-- **Spec:** 2.4 (persistence), 3.6 (tables, limits, no trimming), 3.7 ("avoid unbounded update logs": compaction merges rows, but history grows).
-- **Skills:** `nibroom-crdt` (saving and compaction; both rules are already in), `nibroom-security` (importing files), `nibroom-testing`, `verify`.
-- **ADR-006:** the hash check against boards that differ unnoticed.
-- **Q5 design:** "copy its visible content into a new board" becomes "Save a copy".
+- **Spec:** 2.4, 2.6, 3.5, 3.6, 3.7, and 4.2. **ADR-001:** the build-time download.
+- **Skills:** `nibroom-crdt`, `nibroom-security`, `nibroom-testing`, `verify`, `nibroom-architecture`.
+- **Still open for ADR-006:** compare a hash of the board when two members have the same version, to notice boards that differ.

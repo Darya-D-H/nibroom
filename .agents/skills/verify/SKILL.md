@@ -74,13 +74,15 @@ Run it after every change to the Loro version, the fork, or the Q7 handshake.
 Needs Rust, like Q1, and Dart 3.12 or later. Run from `spike/q10`:
 
 ```
-dart pub get
+dart pub get --enforce-lockfile
 dart analyze
 dart build cli -t bin/worker.dart -o build
 dart test
 ```
 
-All 63 tests must pass, which takes about two minutes. Without the build step, the 4 tests that kill the app are skipped, and that is not a pass. It has only been run on Windows.
+The first command fails if any package, including `sqflite_common_ffi` and `archive`, differs from the versions and hashes in `pubspec.lock`. If it fails, find out why before updating the file.
+
+All 65 tests must pass, which takes about two minutes. Without the build step, the 4 tests that kill the app are skipped, and that is not a pass. It has only been run on Windows.
 
 Run it after every change to the Loro version, the fork, or the Q5 model.
 
@@ -93,6 +95,7 @@ Run it after every change to the Loro version, the fork, or the Q5 model.
 - ADR-003: Host migration. The Q3 spike is its evidence.
 - ADR-004: CRDT library. The Q1 spike is its evidence.
 - ADR-005: Canvas element model. The Q5 spike is its evidence.
+- ADR-007: Persistence. The Q10 spike is its evidence.
 
 ## Open questions
 - Build commands per platform (with the first Flutter project)

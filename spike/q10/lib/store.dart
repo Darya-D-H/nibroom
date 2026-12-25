@@ -153,7 +153,7 @@ class Store {
     final attempts = (await row(id))!['opening']! as int;
     final b = await _load(id, skip: pow(10, attempts).toInt());
     b.board.visible();
-    final copy = await b.saveCopy();
+    final copy = (await b.saveCopy()).board;
     await b.drawn(); // The damaged original stays, and is asked about again.
     await db.rawUpdate('UPDATE boards SET opening = ? WHERE board_id = ?', [
       attempts,
@@ -229,7 +229,8 @@ class OpenBoard {
   Board board;
   int damagedSnapshots = 0, damagedUpdates = 0;
 
-  /// The snapshot this board was loaded from or last wrote. Known to be good.
+  /// The last verified snapshot: this board was loaded from it, or wrote it
+  /// and read it back.
   int _number = 0, _upto = 0;
   int _base = 0, _tail = 0;
   VersionVector _saved = VersionVector.empty();
@@ -407,6 +408,16 @@ class OpenBoard {
           'data': d,
         });
       }
+      // Read it back before the old one goes. An error undoes everything.
+      final written = join(
+        (await t.rawQuery(
+          'SELECT data FROM snapshots WHERE board_id = ? AND number = ? '
+          'ORDER BY part',
+          [id, number],
+        )).map((r) => r['data']),
+      );
+      LoroDoc.decodeImportBlobMeta(written, checkChecksum: true);
+      if (written.length != data.length) throw StoreException('Not written');
       if (broken != 'order') await deleteOld(t);
     });
     _number = number;
@@ -424,23 +435,40 @@ class OpenBoard {
 
   // --- Save a copy
 
-  /// Only what is visible: a new id, a new key, no history. Not through JSON:
-  /// one hostile value there would refuse the whole board.
-  Future<OpenBoard> saveCopy({String title = ''}) {
-    final copy = Board(freshPeer());
+  /// Only what is visible: a new id, a new key, no history. One element at a
+  /// time: one that can't be copied is left out and reported in [skipped].
+  Future<({OpenBoard board, List<String> skipped})> saveCopy({
+    String title = '',
+    void Function(Element, Board) copyOne = copyElement, // For the test.
+  }) async {
+    final copy = Board(freshPeer()), skipped = <String>[];
     for (final e in board.visible()) {
-      final text = e.type == 'sticky' || e.type == 'text';
-      copy.create(
-        e.type,
-        {...e.fields}
-          ..remove('type')
-          ..remove('deleted')
-          ..removeWhere((k, _) => text && k == 'text'),
-        id: e.id,
-        text: e.text ?? '',
-      );
+      try {
+        copyOne(e, copy);
+      } on Object {
+        if (broken == 'abort') rethrow;
+        copy.elements.delete(e.id); // It may be half written.
+        copy.doc.commit();
+        skipped.add(e.id);
+      }
     }
-    return store.create(title: title, from: copy);
+    return (
+      board: await store.create(title: title, from: copy),
+      skipped: skipped,
+    );
+  }
+
+  static void copyElement(Element e, Board to) {
+    final text = e.type == 'sticky' || e.type == 'text';
+    to.create(
+      e.type,
+      {...e.fields}
+        ..remove('type')
+        ..remove('deleted')
+        ..removeWhere((k, _) => text && k == 'text'),
+      id: e.id,
+      text: e.text ?? '',
+    );
   }
 }
 

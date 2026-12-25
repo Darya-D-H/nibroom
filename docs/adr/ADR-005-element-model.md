@@ -19,7 +19,7 @@ order     LoroMovableList   ids, back to front
 ```
 
 - **Delete sets `deleted: true`.** Delete wins over edits made at the same time, and undo can bring the element back with those edits. Nothing is ever removed from `elements` or `order`.
-- **Deleted content stays in the file.** Cleaning it up is Q10's job.
+- **Deleted content stays in the file.** Cleaning it up comes in v0.2 ([ADR-007](ADR-007-persistence.md)).
 - **Creating an element takes two commits.** The first adds it hidden and is not recorded for undo; the second shows it. With one commit, undoing a creation loses what others typed in the element.
 - **No author or timestamps in v0.1.** v0.2 can add them. Older elements then show "unknown author".
 - **Images:** the `image` type is in the v0.1 schema, with the hash in the field `asset`. Drawing images comes in v0.2.
@@ -70,8 +70,8 @@ Two sabotaged versions of the model fail 6 and 4 tests, so the tests notice when
 - **Both delete the same element:** neither person's undo brings it back. Nothing is lost; the element is still in the file.
 - **Ephemeral writes:** Loro silently drops a second write to the same key in the same millisecond. Leave 2 ms between them, timed with a stopwatch, not the system clock.
 - **Undo skips replaced changes:** if someone has overwritten your last change, undo skips it and undoes the step before. That can hide a note you just made. The app should show what an undo did.
-- **Large boards:** 100,000 elements are too slow and use too much memory. Q10 needs a size limit or a way to compact.
-- **Deleted content and history:** both stay in the file. Input for Q10.
+- **Large boards:** 100,000 elements are too slow and use too much memory. ADR-007 sets provisional size limits.
+- **Deleted content and history:** both stay in the file. "Save a copy" makes a clean board (ADR-007).
 - **The fork:** we depend on `loro_crdt` `v0.1.2`, which now also fixes a bug in the binding. Every upstream update has to keep that fix. See ADR-004.
 - **Schema changes** were tested by limiting which types and fields an app knows. There is no real v0.2 to test against yet.
 - **Not tested:** phones, any system other than Windows, drawing, `meta.schema`, and `pressure` or `tilt` data of the wrong length.
@@ -81,7 +81,7 @@ Two sabotaged versions of the model fail 6 and 4 tests, so the tests notice when
 An update with a value nested thousands of levels deep, about 40 KB, crashed the app, and again each time the board was opened. The cause was unlimited recursion where the binding reads values. Loro's core is not affected. A stack overflow can't be caught, so the rule "catch the error and reload" doesn't help here.
 
 - **Fix:** below 128 levels, values read as null. Published in the fork on 2026-12-25, tag `v0.1.2`, with a test.
-- **Upstream:** the notice to the author is written but not sent yet, because the upstream repository has no private reporting. Update this line when it is sent.
+- **Upstream:** the author was notified by email on 2026-12-26, because the upstream repository has no private reporting. The crash also happens in the published 0.1.0 (tested).
 
 ## Alternatives considered
 - **Option 1, z-order as a number in each element:** when two people reorder at once, elements can get the same number, and one person's change wins. Rejected.

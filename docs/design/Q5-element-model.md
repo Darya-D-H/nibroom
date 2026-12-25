@@ -294,7 +294,7 @@ Measured in the spike with a compiled program. Smooth random strokes of 100 poin
 - **Stroke limit:** 5,000 points, about 45 KB. At the limit, commit the stroke and continue in a new one.
 - **Not measured:** phones and drawing speed.
 
-**Trimming history (for Q10).** Loro can make a "shallow" snapshot without old history. Don't use it in v0.1. Measured: a host loaded one, and a member who had been offline came back. Loro **refused that member's edits**. Any member can be offline for weeks (ADR-003), so this would lose work. For now, boards only grow. Until Q10 finds a safe way, the only way to shrink one is to copy its visible content into a new board with a new `boardId`.
+**Trimming history (for Q10).** Loro can make a "shallow" snapshot without old history. Don't use it in v0.1. Measured: a host loaded one, and a member who had been offline came back. Loro **refused that member's edits**. Any member can be offline for weeks (ADR-003), so this would lose work. For now, boards only grow. The only way to shrink one is "Save a copy" (ADR-007).
 
 ## L. Spike results
 

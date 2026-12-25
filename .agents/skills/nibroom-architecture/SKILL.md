@@ -49,6 +49,7 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - ADR-003 — Host migration — tap to host, no automatic election, a settled host is never forced off. Accepted.
 - ADR-004 — CRDT library — Loro 1.21.3 through our fork of `loro_crdt`. Accepted.
 - ADR-005 — Canvas element model — element map plus a z-order list of ids; deleting hides, never removes. Accepted.
+- ADR-007 — Persistence — SQLite, numbered updates, two verified snapshots, size limits. Accepted. (ADR-006, transport, is planned.)
 
 ## Open questions
 - Native pen fallback per platform (Q8)

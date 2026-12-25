@@ -19,6 +19,8 @@ description: How Nibroom is tested. Apply when writing or changing a test, a spi
 - Send PIN guesses in parallel as well as one by one.
 - **Never write a passing test for wrong behavior.** State the right behavior, tag the test `known-issue`, and skip it in `dart_test.yaml` with a link to the ADR that accepts it. Example: `spike/q5`.
 
+- Label every number as measured or calculated. If it depends on the computer, say so, and repeat an older measurement on the same day before comparing. Example: loading 50,000 elements took 0.9 s in Q5 and 1.0 to 1.9 s in Q10, on the same computer.
+
 ## Patterns
 ### Attack proxy
 Put a WebSocket proxy between joiner and host that can alter, repeat, replace, or record frames. See `proxy` in `spike/q7/test/handshake_test.dart`.
@@ -75,6 +77,20 @@ Mutation checks: `BREAK=remove` really removes elements, and `BREAK=onecommit` c
 
 The test for deeply nested values is in the fork: `packages/loro_crdt/test/nested_values_test.dart`.
 
+### Killing the app during writes
+Start a compiled program that saves and compacts, and prints a line after each save. Kill it at a random moment, reopen the database, and compare with what it reported as saved. Aim half of the kills at compaction; otherwise, few hit it. See `spike/q10/test/kill_test.dart` (200 kills).
+
+### The Q10 spike tests
+All are in `spike/q10/test/`: 65 tests, 4 of them with 50 kills each. Groups A to H follow the plan in `docs/design/Q10-persistence.md`. Keep these as regression tests in the app:
+- A lost save, then a new edit: both boards end up equal. A second test proves that a reused peer id makes them differ
+- A database from a newer app is refused and unchanged
+- Hostile elements can't block "Save a copy", and an element that fails is skipped and reported
+- A damaged newest snapshot: the last verified one is used, and compaction keeps it
+
+Mutation checks: `BREAK=peer`, `gap`, `seq`, `keep`, `abort`, and `order` each break one rule, and tests must fail. `order` needs the kill tests.
+
+Times and sizes: `bin/size.dart`, not part of `dart test`.
+
 ## Anti-patterns
 - Testing loops with two hosts: two linked hosts form a line, which can't loop. Use three.
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
@@ -85,6 +101,7 @@ The test for deeply nested values is in the fork: `packages/loro_crdt/test/neste
 - ADR-003: Host migration. The Q3 tests are its evidence.
 - ADR-004: CRDT library. The Q1 tests are its evidence.
 - ADR-005: Canvas element model. The Q5 tests are its evidence.
+- ADR-007: Persistence. The Q10 tests are its evidence.
 
 ## Open questions
 - Adversarial damaged updates: updates built with detailed knowledge of Loro's format (v0.2)

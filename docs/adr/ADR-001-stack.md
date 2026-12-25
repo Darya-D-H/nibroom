@@ -20,6 +20,7 @@ Flutter, Stylet, Loro, SQLite, and `bonsoir`. Loro is used through our fork of `
 - We own the canvas rendering layer.
 - Every new dependency needs a license check before it is added. An incompatible license reopens this ADR.
 - Released apps must include the dependencies' license notices.
+- **A build downloads a program file.** On Windows and Linux, `sqlite3` (used by `sqflite_common_ffi`) fetches a prebuilt SQLite from its GitHub releases. It checks the SHA-256 against a list inside the package, and `pubspec.lock` pins the package. That protects against a changed download, not against a malicious release of the package. Before the first release, decide whether to keep a copy ourselves or build SQLite from source.
 - Commits, PRs, and code comments carry no agent attribution, and no agent-specific instruction or config file is committed. The `commit-msg` hook that checks commits is a local backstop only; it does not travel with the repo.
 
 **Risks**
@@ -36,7 +37,7 @@ Read from each project's LICENSE file or registry entry on 2026-12-25. Transitiv
 | `bonsoir` | MIT | Yes |
 | `sqflite` | BSD-2-Clause | Yes |
 | `sqflite_common_ffi` 2.4.8 | BSD-2-Clause. Its 23 transitive packages, checked 2026-12-26, are BSD-2, BSD-3, or MIT. One of them, `sqlite3`, downloads a prebuilt SQLite (public domain) from GitHub during the build and checks its SHA-256 | Yes |
-| `archive` 4.8.0 | MIT, with parts under BSD-3-Clause and MIT (`LICENSE-other.md`). Adds `posix` (MIT) | Yes; keep both license files when redistributing |
+| `archive` 4.8.0 (`.nibroom` files, ADR-007) | MIT, with parts under BSD-3-Clause and MIT (`LICENSE-other.md`). Adds `posix` (MIT) | Yes; keep both license files when redistributing |
 | `cryptography` | Apache-2.0 | Yes; keep its license text when redistributing |
 | `web_socket_channel` | BSD-3-Clause | Yes |
 | `test` (development only) | BSD-3-Clause | Yes; not shipped in the app |

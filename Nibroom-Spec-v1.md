@@ -80,7 +80,8 @@
 | CRDT | **Loro 1.21.3** via our fork of `loro_crdt` (Rust via Dart FFI; ADR-004) | Same; our own binding if the fork becomes a burden |
 | Discovery | **`bonsoir`** (mDNS/Bonjour, advertises and browses) + UDP broadcast fallback on every platform except iOS, where broadcast needs an Apple-approved entitlement | Same |
 | Transport | `web_socket_channel` over LAN | WebRTC data channels for mesh (v0.4+) |
-| Persistence | SQLite update log + snapshot: `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux | Same schema, swap driver if needed |
+| Persistence | SQLite update log + snapshots (ADR-007): `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux | Same schema, swap driver if needed |
+| Board files | `archive` (reads and writes the `.nibroom` zip) | Same |
 | Crypto | `cryptography` package (AES-GCM, HKDF) | Noise protocol via Rust FFI |
 | Packaging | Flutter build per platform + `msix` / `dmg` / `AppImage` / APK / IPA | CI matrix (GitHub Actions) |
 
@@ -128,7 +129,9 @@ LoroDoc commit (elements map)
 | Loro contains MPL-2.0 libraries that can't be removed | List them in `NOTICE`, include their license texts in releases, and never modify their files (ADR-004) |
 | A hostile update built with detailed knowledge of Loro's format could crash the import; only random damage and a few crafted cases are tested | Catch the error, close the connection, and reload the last good copy. That can't catch a crash of the whole process; the one we found is fixed in our fork (ADR-005). Dedicated test in v0.2 |
 | Stylet is a young, single-maintainer package (0.1.x) with unmerged fixes for native input on [iPad](https://github.com/focale-editor/stylet/pull/2) and [Windows](https://github.com/focale-editor/stylet/pull/4) | Risk accepted: no mature cross-platform alternative exists. If Stylet fails on a platform in Phase 2, use a native bridge on that platform only (`UITouch` on iOS, plus `UIPencilInteraction` for double-tap/squeeze; `WM_POINTER` on Windows; `MotionEvent` on Android), covering only pressure, eraser end, and palm rejection |
-| CRDT performance at large board sizes | Snapshot + tail log from day one. Measured on a desktop: 10,000 elements load in 0.3 s and 50,000 in 0.9 s; 100,000 take 3.2 s and 1.2 GB of memory (ADR-005). Q10 needs a size limit. Phones are untested |
+| CRDT performance at large board sizes | Snapshot + tail log from day one. Measured on a desktop: 10,000 elements load in 0.3 s and 50,000 in 0.9 s; 100,000 take 3.2 s and 1.2 GB of memory (ADR-005). Later runs on the same computer took 1.0 to 1.9 s for 50,000 (ADR-007). Provisional size limits: Section 3.6. Phones are untested |
+| Boards only grow, because deleted elements and history stay | Size limits and "Save a copy" (ADR-007). Cleaning up comes in v0.2 |
+| `sqflite` silently opens a database from a newer app version and resets its version number | The app refuses it (ADR-007) |
 | mDNS blocked, but devices can still reach each other | Manual `IP:port` + QR fallback from day one |
 | AP isolation blocks all device-to-device traffic, so manual `IP:port` and QR fail too | Hotspot fallback: one device runs a hotspot and the others join it. Working over guest Wi-Fi that isolates devices is a non-goal |
 | Apple Pencil predicted points differ from definitive | Stylet separates predictions and corrections; never commit predictions to the CRDT |
@@ -276,13 +279,25 @@ LoroDoc commit (elements map)
 - **Passive discovery only** — no port scanning, no ARP sweeps.
 - **Data at rest** — plaintext by default; optional passphrase encryption in v0.2.
 - **Audit log** (v0.3) — join/leave/kick events, local only.
+- **Newer database** — refuse to open a database written by a newer app version, and change nothing. `sqflite` doesn't do this by itself (ADR-007).
+- **Hostile elements can't block "Save a copy"** — it copies one element at a time, skips one that fails, and reports it.
+- **Keep the last good snapshot** — always keep at least two verified snapshots, and never delete a good one in favor of a damaged one.
 
 ### 3.6 Persistence & Data
 
-- SQLite schema: `sessions`, `updates(session_id, seq, blob, ts)`, `snapshots(session_id, version_vector, blob)`, `assets(hash, path, mime)`.
-- Update and snapshot blobs are Loro exports (`LoroDoc.export`).
-- Snapshot every N updates or on idle; replay tail on restart.
-- Deleted elements and edit history stay in the board and in `.nibroom` files. Cleaning them up (tombstone GC) is part of Q10.
+Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
+
+- SQLite schema, with `board_id` as the key: `boards(board_id, title, board_key, key_id, opened_at, opening, last_seq)`, `updates(board_id, seq, part, ops, data)`, `snapshots(board_id, number, part, upto, data)`. `assets(board_id, hash)` is added with images in v0.2.
+- Update and snapshot data are Loro exports ("all updates"), in rows of at most 512 KB.
+- **Update numbers** (`seq`) count per board without gaps. `ops` records which Loro edits a row holds.
+- **Peer id:** a fresh Loro peer id every time a board opens. Never save or reuse one.
+- **Compaction:** merge updates into a snapshot when they exceed 1 MB or a quarter of the last snapshot, whichever is larger. Stop at the first missing or damaged update, and continue after a sync has brought its edits.
+- **Snapshots:** each device makes its own and keeps the newest two verified ones. Loading uses the newest one that works, then the updates after it.
+- **Undo** doesn't survive closing the app (v0.1 limitation).
+- **Deleted elements and edit history** stay in the board and in `.nibroom` files. Cleaning them up (tombstone GC) comes in v0.2.
+- **Size limits (provisional, by bytes with history):** warn at 50 MB with a "Save a copy" button; add no new elements at 100 MB; stop syncing at 200 MB with the message "This board is too large to sync on this device". Revisit after testing phones.
+- **"Save a copy"** contains only what is visible: no history and no deleted elements. It gets a new `boardId` and a new board key, so everyone must join it again. It must be easy to find, not hidden in settings.
+- **Images (v0.2):** files named by SHA-256, stored once per device, and downloaded when the element appears.
 - The board key lives in the app's private database, never in a `.nibroom` file (ADR-002).
 - Export formats: PNG, SVG, JSON, `.nibroom` (zip of `boardId`, Loro document state, and assets).
 - Import: `.nibroom`, JSON, PNG/SVG as image. A JSON import gets a new `boardId`; otherwise, merging would duplicate its elements.
@@ -293,7 +308,7 @@ LoroDoc commit (elements map)
 - **Viewport culling** — render only elements intersecting the viewport.
 - **Stroke simplification** — RDP or Visvalingam on commit.
 - **Incremental sync** — version-vector diff, never full state after first connect.
-- **Snapshot compaction** — avoid unbounded update logs.
+- **Snapshot compaction** — merges the update log. History still grows (Section 3.6).
 - **GPU rendering** — Impeller; custom fragment shaders for brush effects later.
 - **Background asset transfer** — images over the same WS channel, deduped by SHA-256.
 - **Benchmarks**: 10k elements, 60 FPS pan/zoom on mid-tier hardware; 1k concurrent strokes.
@@ -324,7 +339,7 @@ LoroDoc commit (elements map)
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (planned; WS → WebRTC mesh), `ADR-007-persistence.md` (planned, Q10; SQLite update log + snapshot).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (planned; WS → WebRTC mesh), `ADR-007-persistence.md` (SQLite update log + verified snapshots, size limits).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
 - **Protocol spec**: join handshake, version-vector exchange, ephemeral state message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.

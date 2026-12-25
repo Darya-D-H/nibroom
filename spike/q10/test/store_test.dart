@@ -366,6 +366,20 @@ void main() {
       });
     }
 
+    test('a snapshot that was not written right replaces nothing', () async {
+      final a = await twoSnapshots();
+      final before = await a.store.db.query('snapshots');
+      await a.store.db.execute(
+        'CREATE TRIGGER bad AFTER INSERT ON snapshots BEGIN UPDATE snapshots '
+        'SET data = zeroblob(LENGTH(data)) WHERE number = NEW.number; END',
+      );
+      await expectLater(a.compact(), throwsA(isA<LoroException>()));
+      expect(await a.store.db.query('snapshots'), before);
+      await a.store.db.execute('DROP TRIGGER bad');
+      expect((await reopen(a)).board.state(), a.board.state());
+      expect(await a.compact(), isTrue);
+    });
+
     test('both snapshots damaged: a sync brings everything back', () async {
       final a = await twoSnapshots();
       final m = await (await openStore()).create(id: a.id);
@@ -473,7 +487,7 @@ void main() {
       await a.compact();
       final b = await reopen(a);
       expect(assetsOf(b.board), {h, h2});
-      expect(assetsOf((await b.saveCopy()).board), {h});
+      expect(assetsOf((await b.saveCopy()).board.board), {h});
       expect(File(a.store.db.path).existsSync(), isTrue);
     });
   });

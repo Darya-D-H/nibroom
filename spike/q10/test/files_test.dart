@@ -274,7 +274,7 @@ void main() {
       }
       await a.save();
       expect(latin1.decode(a.board.updates()), contains('secret-text'));
-      final c = await reopen(await a.saveCopy());
+      final c = await reopen((await a.saveCopy()).board);
       expect(c.id, isNot(a.id));
       expect(
         (await a.store.row(c.id))!['board_key'],
@@ -296,6 +296,20 @@ void main() {
       expect(c.bytes, lessThan(a.bytes));
     });
 
+    // No value we tried makes a copy fail, so the test causes the failure.
+    test('an element that cannot be copied is skipped and reported', () async {
+      final a = await (await openStore()).create();
+      addMany(a, 5);
+      final (:board, :skipped) = await a.saveCopy(
+        copyOne: (e, to) {
+          OpenBoard.copyElement(e, to);
+          if (e.id == 'e2') throw StateError('half written');
+        },
+      );
+      expect(skipped, ['e2']);
+      expect(idsOf(await reopen(board)), {'e0', 'e1', 'e3', 'e4'});
+    });
+
     test('hostile elements cannot block it', () async {
       final a = await (await openStore()).create();
       var deep = <Object?>[];
@@ -315,7 +329,7 @@ void main() {
       evil.doc.commit();
       addMany(a, 3);
       expect(await a.receive(evil.updates()), isTrue);
-      final c = await reopen(await a.saveCopy());
+      final c = await reopen((await a.saveCopy()).board);
       expect(idsOf(c), idsOf(a));
       expect(c.board.raw('unknown').toJson(), containsPair('text', 'new'));
     });

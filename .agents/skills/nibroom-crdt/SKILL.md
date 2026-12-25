@@ -17,13 +17,13 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - Loro 1.21.3 through our fork, `github.com/Darya-D-H/loro_crdt`. Depend on a tag (now `v0.1.2`), never a branch. Don't use the pub.dev package: it contains Loro 1.16.2, where a damaged update can break an open board.
 - Keep the fork minimal. It now contains three small edits (two Loro version numbers and one character), the limit on nested values, and two tests (damaged updates, nested values). Keep the limit when merging from upstream.
 - Phase 1 reminder: the fork's prebuilt web module still contains Loro 1.16.2. Rebuild it before any web client work.
-- Upgrade at once for a security fix, and for a bug that affects Nibroom. Any other Loro release needs a reason. Cherry-pick relevant upstream fixes. Run the whole Q1 and Q5 suites every time (`verify`).
+- Upgrade at once for a security fix, and for a bug that affects Nibroom. Any other Loro release needs a reason. Cherry-pick relevant upstream fixes. Run the whole Q1, Q5, and Q10 suites every time (`verify`).
 - Never modify Loro's MPL-2.0 libraries (`imbl`, `imbl-sized-chunks`). When a Loro upgrade changes them, update `NOTICE`.
 - Sticky note text is `LoroText`. Positions are UTF-16, as in Flutter.
 
 **Element model (ADR-005)**
 - `elements` is a `LoroMap` from id to one `LoroMap` per element. `order` is a `LoroMovableList` of ids, back to front. Refer to elements by id, never by position. Fields per type: `docs/design/Q5-element-model.md`, section C.
-- Delete by setting `deleted: true`. Delete wins over edits, and undo can bring the element back. **No code path removes an element or an entry in `order`.** Deleted content stays in the file until Q10.
+- Delete by setting `deleted: true`. Delete wins over edits, and undo can bring the element back. **No code path removes an element or an entry in `order`.** Cleaning up deleted content waits for v0.2: `K_b` is the only sign of membership, so we can't know that everyone has seen a delete (ADR-007).
 - Create in two commits: first the complete element with `deleted: true` and origin `new`, which the undo manager ignores; then `deleted: false`. One commit loses other people's text on undo.
 - Write single fields, never a whole element. Keep unknown types and fields; draw an unknown type as a grey box.
 - Check every value when reading. Skip bad elements, and never repair the document.
@@ -33,10 +33,14 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - Known limitation: if two people erase the same letters at once and both undo, the letters come back twice.
 - Update only what changed on screen. Reading 10,000 elements takes about 0.2 s.
 
-**Saving (measured in the Q10 spike)**
-- **Always generate a fresh Loro peer id when a board opens. Never persist or reuse a peer id across opens.** Reuse after a lost save causes silent divergence: two boards become different, and both believe they're in sync.
-- **Never compact past a gap.** Loro holds back edits that depend on a missing one and leaves them out of its exports, so compacting would lose them. Compact only up to the last update before the first one that is missing, or whose edits the open board doesn't have. See `docs/design/Q10-persistence.md`, "Finding a gap".
-- Undo doesn't survive closing the app. Don't reuse a peer id to get it back.
+**Saving (ADR-007)**
+- **Always generate a fresh Loro peer id when a board opens. Never persist or reuse a peer id across opens.** After a lost save, reuse causes silent divergence: two boards become different, and both believe they're in sync. After a restart, reuse lets a single undo remove the whole earlier session.
+- Undo doesn't survive closing the app, because Loro keeps it in memory (v0.1 limitation). Don't reuse a peer id to get it back.
+- Number updates per board (`seq`), and store with each one which Loro edits it holds (`ops`).
+- **Never compact past a gap.** Compact only up to the last update before the first one that is missing, or whose edits the open board doesn't have. Loro leaves held-back edits out of its exports, so compacting past a gap loses them. Continue after a sync has brought the edits.
+- Keep the newest two verified snapshots or more, and load the newest one that works. Verified means loaded from, or read back and checked. Never delete a good snapshot in favor of a damaged one.
+- "Save a copy" makes a new `boardId`, a new `K_b`, and holds only what is visible: no history, no deleted elements. Copy elements directly, not through JSON.
+- Size limits count bytes with history: warn at 50 MB, add nothing new at 100 MB, stop syncing at 200 MB. Provisional until phones are tested.
 
 **Board data**
 - `.nibroom` stores CRDT state, not only JSON. Two copies with the same `boardId` must merge without duplicating elements.
@@ -48,7 +52,6 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 - `EphemeralStore` compares the sender's clock with ours. With the default timeout of 30 seconds, a device with a slow clock is invisible. Use one store per member with a one-year timeout, and drop it when the member leaves.
 - Each user undoes only their own edits. Loro's `UndoManager` does this, also after syncing with others. Undo history is not saved with the board.
 - If importing an update fails, follow the damaged-update rule in `nibroom-security`.
-- Store snapshots plus recent updates, never an endless update log.
 - Snapshots belong to one device. A new host starts from its own copy and never fetches the old host's.
 - Download images when they appear, not only when they scroll into view, so that more than one device has each image. Images are not part of the CRDT state.
 - Forward an update only if it changed the local document. This is what stops loops between linked hosts. Test it with three hosts; two can't form a loop.
@@ -66,8 +69,8 @@ Ask whether to merge or open a separate copy. A separate copy gets a new `boardI
 - ADR-003: Host migration
 - ADR-004: CRDT library. Loro, the fork, the upgrade policy, and MPL-2.0
 - ADR-005: Canvas element model
+- ADR-007: Persistence
 
 ## Open questions
-- Cleaning up deleted content and history, and a size limit (Q10)
+- Cleaning up deleted content and history (v0.2), and size limits for phones
 - Keep the fork or write our own binding, if upstream is still quiet by v0.2
-- The spec's `updates` and `snapshots` tables use `session_id`, but a session is now one hosting run. They probably need `board_id` (Q10; ADR-007, planned)

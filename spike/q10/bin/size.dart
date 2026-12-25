@@ -142,7 +142,7 @@ Future<void> main(List<String> args) async {
   }
   await b.save();
   print('half deleted, all history: ${mb(b.board.updates().length)}');
-  final c = await timed('save a copy', b.saveCopy);
+  final c = (await timed('save a copy', b.saveCopy)).board;
   print('copy: ${mb(c.bytes)}, ${c.board.visible().length} elements');
   await s.close();
   dir.deleteSync(recursive: true);

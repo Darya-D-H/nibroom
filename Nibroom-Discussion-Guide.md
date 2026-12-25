@@ -197,7 +197,9 @@ deleting hides, never removes. See
 - `SECURITY.md` and public threat model document — required?
 
 ### Q10 — Persistence design (input to ADR-007)
-**Draft:** [docs/design/Q10-persistence.md](docs/design/Q10-persistence.md)
+**Answered (2026-12-26):** one SQLite database keyed by `board_id`, numbered
+updates, and two verified snapshots. Cleaning up deleted elements waits for v0.2. See
+[ADR-007](docs/adr/ADR-007-persistence.md).
 - Schema: `board_id` vs `session_id` as primary key. Updates and snapshots
   must survive host migration without splitting history.
 - Compaction policy: snapshot every N updates or on idle — what's N,

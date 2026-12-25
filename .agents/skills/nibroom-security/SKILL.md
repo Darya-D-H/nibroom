@@ -9,7 +9,8 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 - Changing the join handshake, keys, encryption, approval, or kicking
 - Storing, exporting, or logging anything that could contain a key
 - Adding a network call or changing discovery
-- Importing board updates from another device
+- Importing board updates or files from another device
+- Opening, saving, or migrating the database
 
 ## Rules
 
@@ -34,7 +35,15 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 - After such an error, reload the last good copy. The open document can be broken even though the error was caught.
 - Never save or forward an update that failed to import.
 - Some crashes can't be caught, such as a stack overflow. A deeply nested value caused one in the binding and stopped the whole app. Our fork cuts values at 128 levels from `v0.1.2` on, so never use an older version or the pub.dev package.
-- The fork is public and carries this security fix. The notice to the upstream author is pending (ADR-005). Never describe a vulnerability in a public issue.
+- The fork is public and carries this security fix. The upstream author was notified by email (ADR-005). Never describe a vulnerability in a public issue.
+
+**Saved data and files (ADR-007)**
+- **Refuse a database whose schema version is newer than the app's, and change nothing.** By default, `sqflite` opens it and resets the version. Always pass `onDowngrade`.
+- "Save a copy" must survive hostile elements: copy one at a time, skip one that fails, report it, and don't stop.
+- Keep at least two verified snapshots on disk, not only "the previous one", which may be damaged.
+- At 200 MB, syncing stops and boards drift apart. Show "This board is too large to sync on this device" for as long as the board is open. Never refuse silently.
+- A `.nibroom` file can come from anyone. Read only the zip directory first, accept only the known names, and check sizes before unpacking. Import into a separate document, and write to the database last. Don't use `ZipDecoder` directly: it unpacks entries marked as links before you can check them.
+- Known gap: if a board contains a hostile element, its JSON export may be refused on import. Use `.nibroom` to move a board.
 
 **Kicking**
 - Replace `K_b`, send it to the remaining connected members, and replace the PIN and QR code. Don't use a device-fingerprint blocklist: a modified client can report any fingerprint.
@@ -72,6 +81,7 @@ What the package doesn't do for us:
 - ADR-003: Host migration
 - ADR-004: CRDT library
 - ADR-005: Canvas element model. It has the crash and its disclosure.
+- ADR-007: Persistence
 
 ## Open questions
 - Who does the outside review, and when
