@@ -154,10 +154,14 @@ implementation begins.
 - What is shown on the host screen to make manual `IP:port` entry trivial?
 
 ### Q5 — Canvas element model
-- Elements as plain values in one `LoroMap`, or one `LoroMap` per element?
-- What breaks with each under concurrent edit?
-- How does z-order reconcile under concurrent reordering?
-- How does selection interact with concurrent delete?
+**Draft:** [docs/design/Q5-element-model.md](docs/design/Q5-element-model.md)
+- Which Loro containers hold the elements and the z-order?
+- What identifies an element, and which fields does each type have?
+- What happens when people edit, reorder, or delete the same element at once?
+- What does undo cover, and what is one step?
+- What is ephemeral, and what is committed when?
+- How do older apps handle unknown types and fields?
+- How large can a stroke and a board get?
 
 ### Q6 — MVP scope
 - If we had to ship in 3 weeks instead of 8, what would you cut first?

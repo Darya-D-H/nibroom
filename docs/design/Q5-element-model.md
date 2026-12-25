@@ -1,0 +1,321 @@
+# Q5: Canvas element model
+
+**Status:** Draft. Not decided yet; the spike comes next.
+**Assumes:** Loro 1.21.3 ([ADR-004](../adr/ADR-004-crdt.md)), and a [public attacker](../threat-model.md): anyone who holds the board key can send any update.
+
+**Labels:** *measured* means tried on Loro 1.21.3 with throwaway code on one Windows desktop. *Calculated* means worked out from those numbers. Everything else is design, and the [spike](#l-spike-plan) has to prove it.
+
+## Answers
+
+| Question | Answer |
+|---|---|
+| Where do elements live? | `elements`: a `LoroMap` from id to one `LoroMap` per element |
+| Where is the z-order? | `order`: a `LoroMovableList` of ids, back to front (your Option 2) |
+| How is an element deleted? | By setting `deleted: true`. Its map and its place in `order` are never removed |
+| One person deletes, another edits | The element stays deleted, and the edit is kept inside it. Undoing the delete brings back both |
+| What is an element's id? | 128 random bits, as the map key |
+| How are stroke points stored? | As packed bytes, written once, never changed |
+| What happens with an unknown type or field? | It is kept, never rewritten, and shown as a grey box |
+
+## A. Structure
+
+```
+meta      LoroMap           schema, title
+elements  LoroMap           id -> LoroMap (one per element)
+order     LoroMovableList   ids, back to front
+```
+
+| Option | Verdict |
+|---|---|
+| 1. Map only, z-order as a number in each element | Two elements can get the same number. Fractional positions with the id as a tie-break would fix that, but we would have to write and test that code |
+| **2. Map plus a list of ids** | **Recommended.** Loro merges reorders itself. The usual objection, keeping two containers in step, mostly disappears, because nothing is ever removed from either |
+| 3. One list of element maps | Every edit must first find the element's position, and positions change while others reorder |
+
+Selection, undo, and presence always refer to an element by **id**, never by position.
+
+### Reading a board
+
+`elements` and `order` can still disagree after a hostile or partial update. Every device applies the same rules, so all of them draw the same board:
+
+1. Walk through `order`. Skip anything that isn't the id of a valid element. If an id appears twice, the first one counts.
+2. Valid elements missing from `order` go on top, sorted by id.
+3. Skip elements where `deleted` is `true`.
+
+Readers never repair the document. If several devices repaired it at once, they would add the same id several times.
+
+## B. Identity
+
+- **Value:** 128 random bits from a secure generator, like `boardId`, written as 32 lowercase hex characters. No package is needed.
+- **Place:** it is the key in `elements`, and is not repeated inside the element.
+- **Collisions:** for one million elements, the chance of any collision is about 1.5 × 10⁻²⁷ (calculated).
+- **Copies:** paste and duplicate always make new ids.
+- **Not a secret.** A member can write to any id. The id gives no protection.
+
+Ids made from Loro's own container ids don't work: undoing a removal creates a new container with a new id.
+
+## C. Schema
+
+**Every element**
+
+| Field | Value | Changes? |
+|---|---|---|
+| `type` | String | Never |
+| `pos` | `[x, y]` | Yes |
+| `size` | `[w, h]` | Yes |
+| `rot` | Radians, around the center. Missing means 0 | Yes |
+| `deleted` | Boolean. Missing means `false` | Yes |
+
+`pos` and `size` are each written as one value. Two people moving the same element can't end up with one person's x and the other's y.
+
+**By type**
+
+| Type | Fields | Changes? |
+|---|---|---|
+| `stroke` | `points`, `pressure`, `tilt` | Never |
+| | `color`, `width` | Yes |
+| `rect`, `ellipse`, `diamond`, `triangle` | `color`, `width`, `fill` (missing means none) | Yes |
+| `line`, `arrow` | `color`, `width`. The end point is `pos + size`, so `size` can be negative | Yes |
+| `sticky` | `text` (`LoroText`), `color` | Yes |
+| `text` | `text` (`LoroText`), `color`, `fontSize`, `align` | Yes |
+| `image` (v0.2) | `asset` (SHA-256 as hex), `pixels` `[w, h]` | Never |
+
+Only `text` is a nested container. Everything else is a plain value. Colors are integers, `0xAARRGGBB`.
+
+**Stroke data**
+- `points`: x and y as 32-bit floats, little-endian, relative to `pos`.
+- `pressure` and `tilt`: one byte per point, 0 to 255. Left out when the pen or mouse doesn't report them.
+- Pressure is stored **after** the author's pressure curve. Everyone then sees the same stroke, without needing the author's settings.
+- Predicted points are never stored.
+- Resizing a stroke changes `size`. The app scales the points when it draws them.
+
+| 10,000 strokes of 100 points with pressure | List of numbers | Packed bytes |
+|---|---|---|
+| All updates | 28.4 MB | **10.4 MB** |
+| Saved snapshot | 57.8 MB | **21.2 MB** |
+| Reading every element | 310 ms | **84 ms** |
+
+(Measured.) The JSON export unpacks the bytes into numbers, so it stays readable without Nibroom.
+
+**Left out on purpose: `author`, `createdAt`, `updatedAt`.** No feature in the spec uses them on an element. There is also no trustworthy author: members have no permanent identity (ADR-002), and a modified client can write any name. If a feature needs one later, store the display name as an optional field, labeled as unverified. A name survives host migration; a session ID means nothing afterwards. Use the wall clock only for display, never to decide which edit wins. The cost of waiting: elements made before then will have no author.
+
+## D. Z-order
+
+Order is freeform. Any element can be above any other.
+
+| Action | Operation |
+|---|---|
+| Add | Append the id, so new elements go on top |
+| Bring to front, send to back | `move` to the end or the start |
+| Bring forward, send backward | `move` past the next *visible* element |
+| Delete | Nothing. The id keeps its place, so undo restores it there |
+
+What Loro does (measured):
+
+| At the same time | Result |
+|---|---|
+| Two people move the same element | One move wins, the same on both devices. The element appears once |
+| One reorders, another adds or removes other entries | Both changes are kept |
+| A moves an element, B moves it later, A presses undo | B's move stays |
+
+Finding an id means reading the list, which takes 1 ms for 10,000 elements and 14 ms for 50,000 (measured). No extra index is needed.
+
+## E. Edits at the same time
+
+| Situation | Result | |
+|---|---|---|
+| Different fields of one element | Both kept | Measured |
+| The same field, such as color | One wins, the same everywhere. Acceptable: the loser sees it and can change it again | Measured |
+| Two moves of one element | One whole position wins | Follows from the row above |
+| Move against resize | Both kept, unless the resize also moves the corner; then one `pos` wins | Measured for the simple case |
+| Stroke points against stroke color | Can't conflict. Points never change | Design |
+| Delete against edit | Stays deleted, and the edit is kept | Measured |
+| Delete while someone has it selected | The selection drops ids that are no longer visible | Design |
+| Delete while someone types in it | The editor closes and says who deleted it. The typed text is kept in the element | Design |
+| Reorder against delete | Independent: one changes `order`, the other changes the element | Follows |
+
+"Wins" is decided by Loro's logical clock, then by peer id. It isn't always the edit made last by the clock on the wall.
+
+### Why delete is a flag
+
+This is the main choice in this document. All rows are measured:
+
+| | Remove the element | Set `deleted: true` |
+|---|---|---|
+| A deletes; B types " world" at the same time | Element gone | Element hidden, "hello world" kept |
+| A then presses undo | "hello" comes back. **B's text is lost for good** | "hello world" comes back |
+| 5,000 of 10,000 strokes deleted: snapshot | 21.1 MB | 21.2 MB |
+
+Removing elements would break your own blocker rule: no delete and edit race may lose data. The flag costs almost nothing, because Loro keeps the history of removed elements anyway. It would matter only if we trimmed history: 11.0 MB against 5.7 MB.
+
+**Edit-wins was rejected.** A note you deleted would reappear because someone else was still typing in it.
+
+**Two limits**
+- **Both delete the same element:** neither person's undo brings it back (measured). Nothing is lost, and a "recently deleted" list in v0.2 could restore it.
+- **Privacy:** deleted text and strokes stay in the board and in `.nibroom` files. That is also true if elements are removed, because Loro keeps the history. The app must say so. A clean export without deleted content belongs to Q10.
+
+## F. Text
+
+- `text` is a `LoroText` inside the element's map. This works, and typing by two people merges letter by letter (measured).
+- Undo removes only your own letters, also when someone typed next to them (measured).
+- The element's creator adds the `LoroText` once. Nobody replaces it later: if two people did, one version of the text would disappear.
+- Send each edit as it is typed, not when the field loses focus. Otherwise people can't type together live. Losing focus only ends the undo step.
+- Positions are UTF-16, as in Flutter.
+- Text typed through an input method (such as Japanese) while others edit the same note depends on Flutter, and is a Phase 2 test.
+
+## G. Images
+
+The spec has images in **v0.2**, not in the MVP. The schema has room for them; the spike only checks the reference.
+
+- The element holds the SHA-256 hash and the pixel size. The bytes are stored outside Loro, in the `assets` table and folder.
+- After syncing, a device asks for the hashes it is missing, and downloads them when they appear, not when they scroll into view ([Q3](Q3-host-migration.md#snapshots-and-images)).
+- Check the hash of every received file before saving it. Check its size and pixel count before decoding it, because a small file can unpack into a huge image.
+- Until the bytes arrive, draw a placeholder of the right size.
+- **Never delete an image just because its element was deleted.** Undo, or a member who was offline, may need it again. Cleaning up is part of Q10.
+- JSON export holds only the hash. `.nibroom` includes the bytes.
+
+## H. Changes to the schema
+
+- **`meta.schema`** is the lowest schema version that can safely *edit* the board. It starts at 1. An app that only knows a lower version opens the board read-only and asks the user to update.
+- **New types and new optional fields don't raise it.** Only a change that an old app would damage does.
+- **A field never changes its meaning.** A new meaning gets a new name.
+- **No version in each element.** `type` and the fields that are present say enough.
+- **`.nibroom`** has its own version for the file layout, as already decided in Q7.
+
+| Case | Behavior |
+|---|---|
+| Old app, unknown type | Kept. Drawn as a grey box when `pos` and `size` are valid. Can be moved, reordered, and deleted |
+| Old app, unknown field | Kept and ignored |
+| New app, old board | Missing fields use their defaults. Opening a board never rewrites it |
+
+This works only if **apps write single fields, and never write a whole element back**.
+
+`meta.schema` can be misused: a hostile member can raise it and make the board read-only for everyone. They could also delete everything, so this adds no new power. "Save a copy" still works.
+
+### Don't trust what arrives
+
+Check every value when reading it. Values of the wrong type arrive intact and don't disturb Loro (measured).
+
+| Problem | Result |
+|---|---|
+| An element that isn't a map, or has no `type` | Skipped |
+| `pos` or `size` missing, not two numbers, not finite, or beyond ±10,000,000 | Skipped |
+| Wrong type in an optional field | Default used |
+| `points` not a multiple of 8 bytes, or with a value that isn't finite | Skipped |
+| `pressure` or `tilt` of the wrong length | Ignored |
+| More than 5,000 points, or 10,000 characters | Only the first part is drawn |
+| `text` isn't a `LoroText` | Drawn empty, can't be edited |
+
+Skipped elements stay in the document. JSON export must also handle values that aren't finite, because JSON can't store them.
+
+## I. Undo
+
+- **"Your own edits"** means the edits made in this running app. Losing the connection doesn't matter, because the document stays open. After the app restarts, there is nothing to undo (measured).
+- **One undo step is one commit.** A commit can change several fields and elements, so moving 20 selected elements is one step.
+- **Set `mergeInterval` to zero.** Otherwise, Loro joins quick separate actions into one step.
+- **Typing** is grouped until a pause or until the field loses focus. If someone else's edit arrives in between, the group splits into two steps (measured). Acceptable.
+
+| Undo of | Result |
+|---|---|
+| Move, color, reorder | The old value returns, unless someone changed it since. Then theirs stays (measured) |
+| A step that someone has fully overwritten | Skipped. The step before it is undone instead (measured) |
+| Delete | The element returns in its old place, with everyone's edits |
+| Create | The element is hidden; see below |
+
+### Creating an element takes two commits
+
+Undoing a creation normally removes the element, and that loses other people's edits again. Measured: A adds a note, B types in it, A undoes and redoes at the same time. B's text is gone.
+
+1. **First commit, not recorded for undo:** add the complete element with `deleted: true`, and add its id to `order`. The commit has the origin `new`, which the undo manager is set to ignore.
+2. **Second commit, recorded:** set `deleted: false`.
+
+Undo then only hides the element, and redo shows it again with B's text (measured). If only the first commit arrives, nobody sees anything.
+
+**Rule: after creation, no code path removes an element or an entry in `order`.**
+
+**Loro commits are not database transactions.** A commit groups changes into one update and one undo step, but can't be rolled back. Check all values before the first write.
+
+## J. Ephemeral state
+
+| In `EphemeralStore` | In the document |
+|---|---|
+| Name and color of a member, cursor, selection | |
+| Stroke being drawn | The stroke, on pointer-up |
+| Drag, resize, or rotation in progress | `pos`, `size`, `rot`, on release |
+| Shape being drawn | The shape, on release |
+| Which note someone is editing | The text, as it is typed |
+
+**What is committed together:** a stroke with all its points; a shape with its style; a drag with every element in it; an empty note, before typing starts. A cancelled action commits nothing.
+
+**Handing over without a flicker:** the draft carries the id of the future element. Others hide the draft as soon as that id is visible in the document. The author removes the draft after committing.
+
+### Three rules that Loro makes necessary
+
+1. **Set the timeout to one year, and remove members ourselves.** `EphemeralStore` compares the sender's clock with ours. With the default of 30 seconds, a device whose clock is 31 seconds behind is **invisible to everyone**. We measured the effect with a shorter limit, and it is in Loro's source. Devices without internet often have wrong clocks. The host already knows who is connected, through the heartbeat. When a member leaves, drop their state.
+2. **Keep one store per member and connection.** The host labels each message with its sender, and a member can only write to their own store. In a shared store, a hostile member could overwrite someone's cursor with a date far in the future and freeze it.
+3. **Send a long stroke in pieces.** Points go into chunks of 128, each under its own key, and only the last chunk is sent again.
+
+| Sending 30 times per second | Per person drawing |
+|---|---|
+| Whole stroke, 2,400 points (10 seconds at 240 Hz) | 650 KB/s |
+| Last chunk only, 128 points | 35 KB/s at most |
+
+(Calculated from measured message sizes.) Someone who joins or reconnects gets everything once. Rule 2 needs a sender label in the protocol; that goes into ADR-005.
+
+## K. Sizes
+
+Measured with a compiled program. Smooth random strokes with pressure:
+
+| Board | All updates | Snapshot | New member applies all updates | Load snapshot | Member missing 100 strokes |
+|---|---|---|---|---|---|
+| 10,000 × 100 points | 10.4 MB | 21.2 MB | 75 ms | 21 ms | 16 ms |
+| 10,000 × 500 points | 46.4 MB | 93.9 MB | 106 ms | 63 ms | 24 ms |
+| 50,000 × 100 points | 52.3 MB | 105.8 MB | 447 ms | 88 ms | 107 ms |
+
+- **Sending is the slow part, not merging.** 46.4 MB takes about 7 seconds at 50 Mbit/s (calculated). Show progress when someone joins a big board, and simplify strokes before committing them.
+- **Send updates to a new member, not a snapshot.** They are half the size.
+- **Catching up stays under 1 second** on every board tested. We haven't found the limit.
+- **Design target:** 10,000 elements. Warn at 50,000, the largest board tested. No hard limit, because two people working offline could pass it together.
+- **Stroke limit:** 5,000 points, about 45 KB. At the limit, commit the stroke and continue in a new one.
+- **Not measured:** memory, phones, and drawing speed.
+
+**Trimming history (for Q10).** Loro can make a "shallow" snapshot without old history. Don't use it in v0.1. Measured: a host loaded one, and a member who had been offline came back. Loro **refused that member's edits**. Any member can be offline for weeks (ADR-003), so this would lose work. For now, boards only grow. Until Q10 finds a safe way, the only way to shrink one is to copy its visible content into a new board with a new `boardId`.
+
+## L. Spike plan
+
+A Dart command-line test in `spike/q5`. It takes over the shuffled-update harness and the damaged-update tests from Q1.
+
+**A change to your plan:** only one test uses the Q7 handshake. The others pass updates directly, because encryption doesn't change how elements merge, and 200 sessions run faster without it.
+
+| # | Test | Passes when |
+|---|---|---|
+| 1 | Every row in E, in both delivery orders | Both boards are equal and match the table |
+| 2 | 200 random sessions: create, move, style, type, delete, reorder, undo, redo. Updates shuffled, some twice | All boards equal, and all draw the same order |
+| 3 | In every session, record each letter typed | Every letter not erased or undone by its author is in the document, also in deleted elements |
+| 4 | Undo: every row in I, after a reconnect, and across boards | Matches the table |
+| 5 | Order: reorder at the same time as reorder, delete, and add | No id twice; undo restores the place |
+| 6 | Two people type in one note, with emoji | No letter lost or doubled |
+| 7 | An app that knows fewer types and fields edits the board | Unknown data is unchanged |
+| 8 | Hostile values: every row in H, repeated and unknown ids in `order`, very deeply nested values, not-finite numbers | No crash; all other elements are still drawn |
+| 9 | Draft stroke in chunks, then commit. A sender whose clock is 10 minutes behind, and one 10 minutes ahead | Both are visible; no moment with zero or two copies of the stroke |
+| 10 | Export to JSON and rebuild | Same visible board |
+| 11 | Sizes in K, plus memory for 10,000 and 50,000 elements | Under 1 second to apply; memory recorded |
+| 12 | Two processes over the Q7 connection: one stroke, one note, one draft | Both boards equal |
+
+**Mutation checks:** remove elements instead of setting the flag, and test 3 must fail. Create elements in one commit, and test 3 must fail.
+
+**Blockers:** boards that differ; a delete and edit race that loses data; doubled or lost text; undo that breaks across boards; a crash from hostile values.
+**Warnings:** a missed speed target, or a documented edge case, such as two people deleting the same element.
+
+**It won't prove:** the canvas, pen input, phones, real Wi-Fi, image transfer, or updates built with detailed knowledge of Loro's format (v0.2).
+
+## Choices for you
+
+1. **Delete as a flag, with delete winning.** Recommended. It keeps every edit, but deleted content stays in the file.
+2. **No author or time on elements in v0.1.** Recommended. It can be added later, but not filled in for old elements.
+3. **Images stay in v0.2,** as in the spec. The spike tests only the reference.
+
+## If accepted, Turn 4 changes
+
+- **Spec:** 2.5 (what is committed), 3.1 (erasing hides), 3.5 (deleted content stays in the file), 3.6 (`meta.schema`; no trimmed history).
+- **Skills:** `nibroom-crdt` (this model and its rules), `nibroom-networking` (sender label, one store per member), `nibroom-testing`, `nibroom-security` (checking values), `verify`.
+- **For other questions:** Q10 gets history trimming, image cleanup, and the clean export. ADR-005 gets the sender label.

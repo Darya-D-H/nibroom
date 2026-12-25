@@ -16,6 +16,7 @@ description: Rules for board state, merging, and the .nibroom file. Apply when t
 **Library**
 - Loro 1.21.3 through our fork, `github.com/Darya-D-H/loro_crdt`. Depend on a tag (now `v0.1.1`), never a branch. Don't use the pub.dev package: it contains Loro 1.16.2, where a damaged update can break an open board.
 - Keep the fork minimal: version numbers, what a new version needs to compile, and tests.
+- Phase 1 reminder: the fork's prebuilt web module still contains Loro 1.16.2. Rebuild it before any web client work.
 - Upgrade at once for a security fix, and for a bug that affects Nibroom. Any other Loro release needs a reason. Cherry-pick relevant upstream fixes. Run the whole Q1 suite every time (`verify`).
 - Never modify Loro's MPL-2.0 libraries (`imbl`, `imbl-sized-chunks`). When a Loro upgrade changes them, update `NOTICE`.
 - Sticky note text is `LoroText`. Positions are UTF-16, as in Flutter.
@@ -48,6 +49,6 @@ Ask whether to merge or open a separate copy. A separate copy gets a new `boardI
 - ADR-004: CRDT library. Loro, the fork, the upgrade policy, and MPL-2.0
 
 ## Open questions
-- Element model (Q5)
+- Element model (Q5). Draft: `docs/design/Q5-element-model.md`
 - Keep the fork or write our own binding, if upstream is still quiet by v0.2
 - The spec's `updates` and `snapshots` tables use `session_id`, but a session is now one hosting run. They probably need `board_id` (Q10; ADR-006, planned)
