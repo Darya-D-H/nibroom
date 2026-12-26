@@ -112,7 +112,7 @@ flutter test
 
 All 21 tests must pass, which takes about five minutes. The build step makes the app twice, with our Stylet fork and with the unfixed 0.1.4. Build again after every change in `lib`, or the tests use the old app.
 
-The tests move a simulated pen on the real screen. Don't use the mouse meanwhile, and leave the window at the top left uncovered.
+The tests move a simulated pen on the real screen. Ask the person at the computer first, and never run them while a game or another full-screen program is open: the test window covers it, and the tests fail. Don't use the mouse meanwhile, and leave the window at the top left uncovered.
 
 Run it after every change to the Flutter version or the Stylet fork.
 

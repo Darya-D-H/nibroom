@@ -81,7 +81,7 @@ description: Pen input rules for Nibroom - Stylet, latency, prediction, eraser, 
 | Last full test run, 500 strokes | 9.5 ms | 14.2 ms | 17.9 ms |
 | Calculated beforehand | 19 ms | | 23 ms |
 
-The worst stroke in any run took 20.8 ms, in the first run. At 60 Hz nothing was measured: the formula gives 52 ms at worst, and scaling the measured results gives about 35 ms for 95%.
+The worst stroke in the spike's runs took 20.8 ms, in the first run. A later run while a full-screen game was using the computer gave 10.6 ms, 16.3 ms, and 34.8 ms on an empty board. At 60 Hz nothing was measured: the formula gives 52 ms at worst, and scaling the measured results gives about 35 ms for 95%.
 
 ### Code to start from
 - `spike/pen/lib/stroke.dart`: `StrokeBuilder`, `InkImage`, pressure curve, `simplify`

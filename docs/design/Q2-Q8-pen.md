@@ -380,7 +380,8 @@ Made on 2026-12-26:
 | *Calculated at 144 Hz* | *19* | | *23* |
 | *Target at 144 Hz* | | *26* | |
 
-- Over all five runs, the 95th percentile was 14.2 to 15.2 ms, and the worst single stroke was 20.8 ms.
+- Over all five runs of the spike, the 95th percentile was 14.2 to 15.2 ms, and the worst single stroke was 20.8 ms.
+- A later run while a full-screen game was using the computer gave 10.6 ms, 16.3 ms, and 34.8 ms on an empty board. The target still held. In that run, Flutter's own events lost a few points even though Dart wasn't blocked (36 of 40, and 237 of 240); the native stream kept all 40.
 - The last stage reads the pixel back from the desktop, so it includes the compositor but not the screen itself.
 - A simulated pen skips the digitizer and its driver. The target doesn't count those either, so that doesn't explain the gap to the calculation.
 - **The calculation was too careful for this computer.** Drawing and the compositor together took under one frame, not two.
@@ -426,9 +427,9 @@ Keeping finished ink as one image brought it back to 10 ms, with no pixel differ
 
 **Confirmed as a gap.** Stylet reports no prediction, and none arrived. It has an option, off by default, that needs experimental Microsoft packages. I didn't install them. So there was no difference between perceived and measured latency to compare.
 
-### Building needs one more tool
+### Building needs more tools
 
-`flutter build windows` doesn't work here yet, because Visual Studio is missing its CMake component. The spike calls the installed compiler directly (`tool/build.dart`). The real app shouldn't. Stylet's own C++ tests need CMake too, so they **weren't run**.
+`flutter build windows` doesn't work here yet, for two reasons: Visual Studio lacks the "Desktop development with C++" workload, and Windows Developer Mode is off. The CMake component was installed on 2026-12-26, but isn't enough alone. The spike calls the installed compiler directly (`tool/build.dart`). The real app shouldn't. Stylet's own C++ tests need the same build, so they **weren't run**.
 
 ### Not tested
 
