@@ -1,0 +1,18 @@
+name: pen_spike
+description: Throwaway proof of the Q2 and Q8 pen design. Not for release.
+publish_to: none
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.50.4"
+dependencies:
+  flutter:
+    sdk: flutter
+  stylet:
+    git:
+      url: https://github.com/Darya-D-H/stylet.git
+      ref: v0.1.4+nibroom.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: false

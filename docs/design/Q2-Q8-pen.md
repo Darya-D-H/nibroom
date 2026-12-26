@@ -1,10 +1,10 @@
 # Q2 and Q8: Pen latency and Stylet
 
-**Status:** Draft. The spike has not run.
+**Status:** Draft. The four design questions are [answered](#h-decisions), and the [spike](#i-spike-results) has run on Windows with a simulated pen.
 **Covers:** spec §2.1 (R2 to R5), §2.6, and the Phase 2 gate in §4.1.
 **Security:** pen input stays on the device, so there is nothing to encrypt or authenticate here. Strokes from other people are covered by [Q5](Q5-element-model.md).
 
-**Nothing in this document was measured by us.** Every number has a label: "calculated" (from the formula in [A](#a-what-30-ms-means)), "estimated" (my judgment, no measurement), or "reported" (someone else's figure, linked). "Read in the source" means Flutter 3.50.4 or Stylet 0.1.4, checked on 2026-12-26.
+**Only section [I](#i-spike-results) was measured by us**, on one Windows computer with a 144 Hz screen and a simulated pen. Every other number has a label: "calculated" (from the formula in [A](#a-what-30-ms-means)), "estimated" (my judgment, no measurement), or "reported" (someone else's figure, linked). "Read in the source" means Flutter 3.50.4 or Stylet 0.1.4, checked on 2026-12-26.
 
 ## Answers
 
@@ -12,11 +12,11 @@
 |---|---|
 | What does 30 ms measure? | From the system's timestamp on the pen-down event to the first frame that shows ink. The first ink is a dot, so it doesn't wait for a second point |
 | Is 30 ms realistic? | At 120 Hz, yes, with about 3 ms to spare (calculated). **At 60 Hz, no**: the worst case is about 52 ms, on every platform |
-| Proposed target | 95% of strokes within **3 frames + 5 ms**. That is 30 ms at 120 Hz and 55 ms at 60 Hz |
+| Target | 95% of stroke-starts show their first ink within **3 frames + 5 ms** of pen-down. That is 30 ms at 120 Hz and 55 ms at 60 Hz |
 | Where is the time lost? | Waiting for frames. Stylet, Dart, and our own code are about 2 ms of it (estimated) |
 | Prediction? | Yes, on Android and iPad, where the system provides it. It hides lag while the pen moves, but doesn't change the pen-down number |
 | Bluetooth? | Outside the 30 ms. The Pencil's position doesn't wait for it; pressure may be corrected a moment later |
-| Does Stylet work today? | Version 0.1.4 is reported broken on **Windows and iPad**. The other three look right in the source, but I found no test on a real device |
+| Does Stylet work today? | Version 0.1.4 is reported broken on **Windows and iPad**. The spike confirmed Windows. The other three look right in the source, but I found no test on a real device |
 | Keep Stylet? | Yes, but pinned to a small fork with the three waiting fixes. Flutter's own pen events are the fallback, plus a small bridge where they fall short |
 
 ## A. What 30 ms means
@@ -28,7 +28,7 @@
 | **Pen-down** | System timestamp of the pen-down event | First frame presented with ink from it | The Phase 2 gate |
 | **While drawing** | System timestamp of each point | First frame presented with that point | Checked too, same limit |
 
-Report the median and the 95th percentile over at least 200 strokes, never the average alone.
+Only the start of a stroke counts, because a long stroke takes many frames to draw. Report the median and the 95th percentile over at least 200 stroke-starts, never the average alone.
 
 **Outside the number, but felt by the user:**
 
@@ -175,6 +175,8 @@ The table is the same for every platform. What differs:
 | Windows | None by default. Stylet has an experimental option; leave it off |
 | macOS, Linux | None |
 
+**At 60 Hz, prediction is what makes the pen feel fast.** The target there is 55 ms (a limit, not a measurement), which is easy to see. On Windows, macOS, and Linux there is no prediction, so a 60 Hz screen will feel slow on them.
+
 We don't write our own predictor in v0.1. If Windows, macOS, or Linux feel slow on real hardware, that is the time to reconsider.
 
 **Rules:**
@@ -236,7 +238,7 @@ When native data is missing, Stylet **silently** falls back to Flutter's events,
 Stylet adds little time (estimated under 1 ms). It loses points instead:
 
 - **`StyletListener` gives one point per Flutter event.** The extra points are only in `nativeMotions` (read in the source). The spec's plan to use `StyletListener` alone would draw corners as straight lines. We should draw from `nativeMotions`, and use `StyletListener` when there are none.
-- **It can pair the wrong points.** Where the system gives no shared ID, it accepts a native point up to 120 ms old and 8 pixels away. Drawing from `nativeMotions` avoids this too.
+- **`StyletListener` can be one point behind.** On Windows, Flutter's event arrives just before the native one, so it is paired with the point before it. In the spike, a slow stroke had the wrong pressure on 98 of 100 points. Drawing from `nativeMotions` avoids this too.
 - **Palm rejection isn't in Stylet.** That is our code on every platform, with or without it.
 
 ### Features
@@ -299,6 +301,8 @@ A native drawing layer on Android or iPad, the last resort for latency, is diffe
 
 ## G. Spike plan for Turn 3
 
+**This is the plan as written before the spike.** The scope then grew to include the fallback test, prediction, and the fork. What ran, and the results, are in [I](#i-spike-results).
+
 No pen or touch device is connected to this computer, but Windows can [inject a synthetic pen](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-injectsyntheticpointerinput).
 
 ### Part 1: Dart command line, nothing to install
@@ -335,18 +339,108 @@ Spec §4.1 also asks for a pen spike on **three** platforms in Phase 0. Here it 
 
 **So the spike can show that 30 ms isn't ruled out. It can't show that it is met.**
 
-## H. Design questions
+## H. Decisions
 
-1. **Target.** Replace "under 30 ms" with "95% within 3 frames + 5 ms": 30 ms at 120 Hz, 55 ms at 60 Hz? **I recommend yes.** Keeping 30 ms everywhere fails every 60 Hz screen, including many iPads.
-2. **Stylet.** A fork with the three fixes, pinned? **I recommend yes.** It means a new public repo under your account. The alternatives are waiting for the author, or writing Windows and iPad bridges now.
-3. **Flutter.** Install SDK 3.50.4 on this computer for Part 2? **I recommend yes.** Without it, Turn 3 can't test Stylet at all, and its first real test moves to Phase 2.
-4. **Eraser on iPad.** No Pencil has an eraser end. Is double-tap plus an eraser button on the toolbar enough for R2 there? **I recommend yes.** The first-generation and USB-C Pencils have no double-tap, so the button must always be there.
+Made on 2026-12-26:
 
-## I. Changes for Turn 4
+1. **Target:** "95% of stroke-starts show their first ink within 3 frames + 5 ms of pen-down."
+2. **Stylet:** [our fork](https://github.com/Darya-D-H/stylet), tag `v0.1.4+nibroom.1`, with the three fixes and nothing else. The original authors stay credited on them.
+3. **Flutter:** 3.50.4.
+4. **Eraser:** every device has an eraser control. It is the pen's eraser end where there is one, otherwise a button in the app plus a pen gesture.
 
-- **Spec §4.1:** the new target, how it is measured, and a Phase 0 pen spike on Windows only.
-- **Spec §2.4 and §2.5:** draw from `nativeMotions`. Stylet has no S Pen squeeze or double-tap. PencilKit is a separate drawing engine, not a fallback for ours.
+| | Eraser |
+|---|---|
+| Windows | Eraser end (Surface Pen), or the button |
+| macOS, Linux | Eraser end (Wacom), or the button |
+| Android | S Pen side button switches to the eraser; the button is always there |
+| iPad | Button, plus double-tap (Pencil 2) or squeeze (Pencil Pro). No Pencil has an eraser end |
+
+5. **Phase 0 gate:** the pen spike runs on Windows with a simulated pen. Real pens, screens, pressure, Bluetooth, and palm rejection move to Phase 2, and must pass before Phase 2 ends.
+
+**Losing points isn't a fourth fix for the fork.** `StyletListener` gives one point per Flutter event by design. Our code reads `nativeMotions` instead, so it is a rule for `nibroom-pen`.
+
+## I. Spike results
+
+**No blocker is left. One was found and fixed, and one rule has to change.** The code is in `spike/pen`: a Flutter app, driven by a pen that Windows simulates. 21 tests, all pass.
+
+"Measured" means one laptop: 144 Hz screen, RTX 5060, profile build. **Every number is a simulated pen measurement**, and real pens may differ.
+
+### Pen-down to first ink
+
+200 stroke-starts per run, at random moments between frames, in milliseconds. From the last full test run:
+
+| Stage, counted from the pen-down | Median | 95% | Worst |
+|---|---|---|---|
+| Event reaches Dart | 0.9 | 1.2 | 1.6 |
+| Next frame starts | 5.4 | 8.6 | 9.7 |
+| Dart has built it | 5.5 | 8.7 | 9.8 |
+| Flutter has drawn it | 5.9 | 9.1 | 10.2 |
+| **Ink is readable on the desktop** | **9.7** | **14.9** | **17.3** |
+| Same, with 500 strokes on the board | 9.5 | 14.2 | 17.9 |
+| *Calculated at 144 Hz* | *19* | | *23* |
+| *Target at 144 Hz* | | *26* | |
+
+- Over all five runs, the 95th percentile was 14.2 to 15.2 ms, and the worst single stroke was 20.8 ms.
+- The last stage reads the pixel back from the desktop, so it includes the compositor but not the screen itself.
+- **The calculation was too careful for this computer.** Drawing and the compositor together took under one frame, not two.
+- At 120 Hz and 60 Hz the same computer would need about 18 ms and 35 ms for 95% (**calculated**: 1.6 ms plus two frames, which gives 15 ms at 144 Hz, as measured). No other refresh rate was measured, because that means changing the display settings.
+- A slower tablet will be slower, so the target stays as it is.
+
+While drawing, a point reaches the frame that shows it in 4.0 ms (median) and 7.9 ms (95%), not counting the compositor.
+
+### Tests
+
+| Test | Result |
+|---|---|
+| Fast curves, 20 × 240 points at 240 Hz | PASS: 4,800 of 4,800, in order, in the right place |
+| Same, with Dart blocked for 45 ms at a time | PASS: 4,800 of 4,800 native points. **Flutter's own events: about 1,550** |
+| Simplified line | PASS: never more than 0.3 pixels off. It saved nothing on these curves, because every point mattered |
+| Native points stop in the middle of a stroke | PASS (logic only) |
+| Windows fix (#4) | PASS: native points go from 0 of 40 to 40 of 40 |
+| Eraser end and eraser button | PASS |
+| Pen-only mode | PASS (logic only) |
+| Predicted points never saved | PASS (logic only) |
+| Stylet's own Dart tests on the fork | 20 pass; 1 is skipped, a macOS test |
+| Silent fallback, rule as first written | **FAIL**, see below |
+| Silent fallback, new rule | PASS on both versions |
+| Prediction on Windows | WARNING: not available |
+
+### The silent-fallback rule has to change
+
+The first rule was: warn if pressure and tilt are always 0. With Stylet 0.1.4, where the native data really is missing, **it doesn't fire**, because Flutter's basic events still carry pressure. With the working fork, it fires for a hovering pen, whose pressure is always 0, and for a pen without pressure.
+
+**New rule:** *Detect silent pen fallback by arrival, not by values. While a pen hovers or draws, count Flutter's pen events since the last native point. At 4, Stylet has fallen back: warn, log, and draw from Flutter's events. A stroke that ends without any native point counts too. Do not silently degrade.*
+
+With the working fork, that count never passed 2. With 0.1.4, the rule fired for every kind of pen. It can't run at app start, because nothing arrives until a pen is near. It runs from the pen's first movement, usually before it touches.
+
+### Finished ink must be kept as an image
+
+With 500 finished strokes on the board, first ink took **96 ms**, against a target of 26. Flutter drew all of them again in every frame, although they hadn't changed. A `RepaintBoundary`, which the spec relies on, didn't prevent it.
+
+Keeping finished ink as one image brought it back to 10 ms, with no pixel different. The same trick keeps a stroke of 10,000 points under 1 ms per frame, instead of 22 ms.
+
+**Still open for Phase 1:** the spike's board can't pan or zoom. That needs image tiles, redrawn when the zoom changes.
+
+### Prediction on Windows
+
+**Confirmed as a gap.** Stylet reports no prediction, and none arrived. It has an option, off by default, that needs experimental Microsoft packages. I didn't install them. So there was no difference between perceived and measured latency to compare.
+
+### Building needs one more tool
+
+`flutter build windows` doesn't work here yet, because Visual Studio is missing its CMake component. The spike calls the installed compiler directly (`tool/build.dart`). The real app shouldn't. Stylet's own C++ tests need CMake too, so they **weren't run**.
+
+### Not tested
+
+- Real pens, real tablets, real pressure, real Bluetooth, the system's palm rejection
+- Real 60 Hz and 120 Hz screens
+- Android, iPad, macOS, and Linux. **The two iPad fixes in the fork have never been compiled by us**
+- Saving the stroke to the shared board. Q5's spike covers that
+
+## J. Changes for Turn 4
+
+- **Spec §4.1:** the new target, how it is measured, and the Phase 0 gate from [H](#h-decisions).
+- **Spec §2.4 and §2.5:** draw from `nativeMotions`, and keep finished ink as images, not only behind a `RepaintBoundary`. Stylet has no S Pen squeeze or double-tap. PencilKit is a separate drawing engine, not a fallback for ours.
 - **Spec §2.6:** the third fix (#3), the fork, Flutter's own events as the first fallback, and lost points as a new risk ([#198864](https://github.com/flutter/flutter/issues/198864), [#196868](https://github.com/flutter/flutter/pull/196868)).
-- **Spec §2.1, R2:** the eraser end applies only to pens that have one.
-- **ADR-001:** Flutter 3.50.4 and the Stylet fork, then Accepted.
-- **Skills:** create `nibroom-pen`; add the new Flutter version to `nibroom-architecture`.
+- **Spec §2.1, R2:** "Pressure, tilt, hover, barrel rotation, and an eraser control (physical eraser end where the pen has one — Surface Pen, Wacom — otherwise UI button + pen gesture)."
+- **ADR-001:** Flutter 3.50.4, the Stylet fork and its MIT license, then "Accepted for Phase 0". Pens on real hardware must be checked before Phase 2 ends.
+- **Skills:** create `nibroom-pen` with the eraser table and the new fallback rule; add the Flutter version to `nibroom-architecture` and the pen spike to `verify`.
