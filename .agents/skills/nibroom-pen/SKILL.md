@@ -77,8 +77,10 @@ description: Pen input rules for Nibroom - Stylet, latency, prediction, eraser, 
 
 | Pen-down to ink | Median | 95% | Worst |
 |---|---|---|---|
-| Last full test run, empty board | 9.7 ms | 14.9 ms | 17.3 ms |
-| Last full test run, 500 strokes | 9.5 ms | 14.2 ms | 17.9 ms |
+| Spike's last run, empty board | 9.7 ms | 14.9 ms | 17.3 ms |
+| Spike's last run, 500 strokes | 9.5 ms | 14.2 ms | 17.9 ms |
+| Clean baseline, empty board | 10.8 ms | 15.1 ms | 19.0 ms |
+| Clean baseline, 500 strokes | 10.4 ms | 15.9 ms | 21.6 ms |
 | Calculated beforehand | 19 ms | | 23 ms |
 
 The worst stroke in the spike's runs took 20.8 ms, in the first run. A later run while a full-screen game was using the computer gave 10.6 ms, 16.3 ms, and 34.8 ms on an empty board. At 60 Hz nothing was measured: the formula gives 52 ms at worst, and scaling the measured results gives about 35 ms for 95%.
@@ -104,4 +106,5 @@ The worst stroke in the spike's runs took 20.8 ms, in the first run. A later run
 ## Open questions
 - The ink cache with pan and zoom (Phase 1)
 - Windows prediction in v0.2 or later: our own guesses, which can snap back visibly when wrong, or a different pen library
+- Stylet's C++ tests have never been run; run them before proposing the fork's changes upstream
 - Real pens, pressure, Bluetooth, palms, and 60 and 120 Hz screens (Phase 2)

@@ -14,7 +14,7 @@ Why the stack is accepted for Phase 0:
 
 - **The fork:** Stylet 0.1.4 plus three fixes that upstream hasn't merged, and nothing else. Their authors stay credited. Without the Windows fix, no native pen data arrives there.
 - **Our rules:** draw from Stylet's native stream, notice when it falls silent, and never save or send predicted points. They are in the `nibroom-pen` skill.
-- **Latency:** the target is 3 frames + 5 ms, which is 26 ms at 144 Hz. Measured with a simulated pen at 144 Hz: 95% of stroke-starts within 14.9 ms in the last full test run. The worst stroke in the spike's runs took 20.8 ms, and 34.8 ms in a later run beside a full-screen game.
+- **Latency:** the target is 3 frames + 5 ms, which is 26 ms at 144 Hz. Measured with a simulated pen at 144 Hz: 95% of stroke-starts within 15.1 ms in the clean baseline run, and 15.9 ms with 500 strokes on the board. The worst stroke in the spike's runs took 20.8 ms, and 34.8 ms in a later run beside a full-screen game.
 - **Prediction:** Android and iPad through Stylet (read in the source, not run). None on Windows, macOS, or Linux.
 
 **Phase 2 exit requires real-hardware pen verification on target platforms (Windows Surface Pen, Android S Pen, iPad Apple Pencil, Wacom on macOS/Linux). Phase 0 gate accepts Windows simulated pen.** It must cover pressure, 60 and 120 Hz screens, Bluetooth delay, and palm rejection. Nothing has run outside Windows, and we have never compiled the two iPad fixes.

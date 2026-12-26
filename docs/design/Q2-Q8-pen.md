@@ -382,6 +382,7 @@ Made on 2026-12-26:
 
 - Over all five runs of the spike, the 95th percentile was 14.2 to 15.2 ms, and the worst single stroke was 20.8 ms.
 - A later run while a full-screen game was using the computer gave 10.6 ms, 16.3 ms, and 34.8 ms on an empty board. The target still held. In that run, Flutter's own events lost a few points even though Dart wasn't blocked (36 of 40, and 237 of 240); the native stream kept all 40.
+- **Clean baseline** (2026-12-26, after the build tools were installed, computer otherwise idle): all 21 tests pass. First ink took 10.8, 15.1, and 19.0 ms on an empty board, and 10.4, 15.9, and 21.6 ms with 500 strokes (median, 95%, worst).
 - The last stage reads the pixel back from the desktop, so it includes the compositor but not the screen itself.
 - A simulated pen skips the digitizer and its driver. The target doesn't count those either, so that doesn't explain the gap to the calculation.
 - **The calculation was too careful for this computer.** Drawing and the compositor together took under one frame, not two.
@@ -431,7 +432,7 @@ Keeping finished ink as one image brought it back to 10 ms, with no pixel differ
 
 **`flutter build windows` works since 2026-12-26**, in release and profile mode. It needed the "Desktop development with C++" workload in Visual Studio and Windows Developer Mode ([setup](../adr/ADR-001-stack.md#setup)).
 
-The spike ran before that, so it calls the compiler directly (`tool/build.dart`). It keeps that script, because it also builds the version with the unfixed Stylet for comparison. The real app should use the normal build. Stylet's own C++ tests **weren't run**.
+The spike ran before that, so it calls the compiler directly (`tool/build.dart`). It keeps that script, because it also builds the version with the unfixed Stylet for comparison. The real app should use the normal build. Stylet's own C++ tests **weren't run**, because they need a download of GoogleTest. The fork's README says so. Run them before proposing the fork's changes upstream.
 
 ### Not tested
 
