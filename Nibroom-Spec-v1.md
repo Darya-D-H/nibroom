@@ -38,7 +38,7 @@
 | # | Requirement | Priority |
 |---|---|---|
 | R1 | Windows, macOS, Linux, Android, iOS/iPadOS | Must |
-| R2 | Pressure, tilt, hover, barrel rotation, eraser end | Must |
+| R2 | Pressure, tilt, hover, barrel rotation, and an eraser control (physical eraser end where the pen has one — Surface Pen, Wacom — otherwise UI button + pen gesture) | Must |
 | R3 | Apple Pencil double-tap/squeeze, S-Pen side button | Should |
 | R4 | Palm rejection / pen-only mode | Must |
 | R5 | Low pen-to-ink latency on tablet-class hardware | Must |
@@ -74,9 +74,9 @@
 
 | Layer | MVP choice | Scale-up path |
 |---|---|---|
-| UI framework | **Flutter 3.x** (Impeller renderer) | Same |
-| Stylus input | **Stylet** (`StyletListener`, `Stylet.instance.convertPointerEvent`) | Add native bridges for S-Pen air actions / Apple Pencil Pro haptics if needed |
-| Canvas | **Custom `CustomPaint` + `RepaintBoundary`** with viewport culling | Add `flutter_gpu` / fragment shaders for brush effects |
+| UI framework | **Flutter 3.50.4** (Impeller renderer; ADR-001) | Same |
+| Stylus input | **Stylet** via our fork (ADR-001), read from its native stream (`Stylet.instance.nativeMotions`) | Add native bridges for S-Pen air actions / Apple Pencil Pro haptics if needed |
+| Canvas | **Custom `CustomPaint`** with viewport culling. Finished ink is kept as an image; a `RepaintBoundary` alone is not enough (ADR-005) | Add `flutter_gpu` / fragment shaders for brush effects |
 | CRDT | **Loro 1.21.3** via our fork of `loro_crdt` (Rust via Dart FFI; ADR-004) | Same; our own binding if the fork becomes a burden |
 | Discovery | **`bonsoir`** (mDNS/Bonjour, advertises and browses) + UDP broadcast fallback on every platform except iOS, where broadcast needs an Apple-approved entitlement | Same |
 | Transport | WebSocket over LAN: ordered, on all five platforms, and one encrypted connection carries everything (ADR-006). The spike used `dart:io`; `web_socket_channel` can wrap it | WebRTC data channels for mesh (v0.4+) |
@@ -97,8 +97,8 @@ Stylet native bridge (C++/Kotlin/Swift per platform)
    │  pressure, tilt, orientation, barrel rotation,
    │  hover, double-tap, squeeze, predictions
    ▼
-StyletListener (Dart)
-   │  normalized StylusMotionEvent / StylusActionEvent
+Stylet.instance.nativeMotions (Dart)
+   │  every point; Flutter's own events if none arrive
    ▼
 PenInputController
    │  pen-only mode, palm rejection state machine
@@ -112,9 +112,9 @@ LoroDoc commit (elements map)
 
 **Platform-specific notes:**
 
-- **Windows:** Stylet uses `WM_POINTER` / `GetPointerPenInfo`; supports pressure, tilt, barrel buttons, eraser end, hover. Wacom tablets work natively on Windows and Wayland.
-- **Android:** `MotionEvent` with `TOOL_TYPE_STYLUS`; `androidx.ink` is the modern ink API. Stylet exposes pressure, tilt, orientation, barrel rotation, buttons, hover, and S-Pen squeeze/double-tap where available.
-- **iOS/iPadOS:** `UIPencilInteraction` bridge for Apple Pencil 2/Pro double-tap and squeeze; `PencilKit` can be used for low-latency native ink if Stylet's prediction path is insufficient. Stylet exposes Apple Pencil predicted points and corrections separately from definitive input.
+- **Windows:** Stylet uses `WM_POINTER` / `GetPointerPenInfo`; supports pressure, tilt, barrel buttons, eraser end, hover. No prediction: 60 Hz screens will feel slow (v0.1 limitation). Wacom tablets work natively on Windows and Wayland.
+- **Android:** `MotionEvent` with `TOOL_TYPE_STYLUS`; `androidx.ink` is the modern ink API. Stylet exposes pressure, tilt, orientation, barrel rotation, buttons, hover, and predicted points. It has no S-Pen squeeze or double-tap.
+- **iOS/iPadOS:** `UIPencilInteraction` bridge for Apple Pencil 2/Pro double-tap and squeeze; `PencilKit` is a separate drawing engine, so it can't speed up our canvas. Stylet exposes Apple Pencil predicted points and corrections separately from definitive input.
 - **macOS:** Pointer Events via Flutter embedder; pressure/tilt available on tablet devices.
 - **Linux:** Wayland tablet protocol; Wacom pressure, eraser, and barrel buttons work natively on Wayland. **Known risk:** Flutter 3.50 had a stylus latency regression on Linux/Wayland ([flutter/flutter#196705](https://github.com/flutter/flutter/issues/196705)) — pin and test Flutter versions.
 
@@ -128,7 +128,8 @@ LoroDoc commit (elements map)
 | The Loro binding is tested only on Windows, and has no prebuilt native binaries | CI for all five platforms in Phase 1. Contributors need Rust |
 | Loro contains MPL-2.0 libraries that can't be removed | List them in `NOTICE`, include their license texts in releases, and never modify their files (ADR-004) |
 | A hostile update built with detailed knowledge of Loro's format could crash the import; only random damage and a few crafted cases are tested | Catch the error, close the connection, and reload the last good copy. That can't catch a crash of the whole process; the one we found is fixed in our fork (ADR-005). Dedicated test in v0.2 |
-| Stylet is a young, single-maintainer package (0.1.x) with unmerged fixes for native input on [iPad](https://github.com/focale-editor/stylet/pull/2) and [Windows](https://github.com/focale-editor/stylet/pull/4) | Risk accepted: no mature cross-platform alternative exists. If Stylet fails on a platform in Phase 2, use a native bridge on that platform only (`UITouch` on iOS, plus `UIPencilInteraction` for double-tap/squeeze; `WM_POINTER` on Windows; `MotionEvent` on Android), covering only pressure, eraser end, and palm rejection |
+| Stylet is a young, single-maintainer package (0.1.x) with unmerged fixes for native input on iPad ([#2](https://github.com/focale-editor/stylet/pull/2), [#3](https://github.com/focale-editor/stylet/pull/3)) and [Windows](https://github.com/focale-editor/stylet/pull/4) | Risk accepted: no mature cross-platform alternative exists. We use our own fork with the three fixes (ADR-001), and Flutter's own pen events when native data stops, with a warning. If Stylet fails on a platform in Phase 2, use a native bridge on that platform only (`UITouch` on iOS, plus `UIPencilInteraction` for double-tap/squeeze; `WM_POINTER` on Windows; `MotionEvent` on Android), covering only pressure, eraser end, and palm rejection |
+| Flutter drops pen points: when the app is busy on Windows ([flutter/flutter#198864](https://github.com/flutter/flutter/issues/198864)), and grouped points on Android ([open fix](https://github.com/flutter/flutter/pull/196868)) | Draw from Stylet's native stream. In the Windows spike it kept 4,800 of 4,800 points; Flutter's events kept about 1,550 |
 | CRDT performance at large board sizes | Snapshot + tail log from day one. Measured on a desktop: 10,000 elements load in 0.3 s and 50,000 in 0.9 s; 100,000 take 3.2 s and 1.2 GB of memory (ADR-005). Later runs on the same computer took 1.0 to 1.9 s for 50,000 (ADR-007). Provisional size limits: Section 3.6. Phones are untested |
 | Boards only grow, because deleted elements and history stay | Size limits and "Save a copy" (ADR-007). Cleaning up comes in v0.2 |
 | `sqflite` silently opens a database from a newer app version and resets its version number | The app refuses it (ADR-007) |
@@ -209,11 +210,11 @@ LoroDoc commit (elements map)
 **Pen ergonomics**
 - **Pen-only mode**: ignore touch drawing while a pen is active — prevents accidental palm strokes. Two-finger pan and pinch zoom still work.
 - Palm rejection state machine: OS palm rejection + app-level pen-only mode.
-- Eraser end support (toggle eraser while inverted).
+- Eraser on every device: the pen's eraser end where there is one (toggles while inverted), and always a UI button. On iPad, also double-tap or squeeze; on Android, also the S-Pen side button.
 - Barrel button / side button shortcuts (configurable).
 - Apple Pencil double-tap (switch tool) and squeeze (tool palette) — Stylet exposes these as `StylusActionEvent`.
 - Hover preview: show brush size/position before touch-down (Apple Pencil hover, S-Pen hover).
-- Predicted points for latency compensation — render predictions, never commit them.
+- Predicted points for latency compensation — render predictions, never commit or send them. Android and iPad only.
 - High-frequency sampling: request native 120 Hz / 240 Hz sample rates where the OS exposes them.
 - Wacom / tablet support on desktop (pressure, eraser, barrel buttons).
 
@@ -242,7 +243,7 @@ LoroDoc commit (elements map)
 - **macOS:** notarized DMG; Apple Pencil only relevant on iPad, but trackpad pressure and Wacom support matter.
 - **Linux:** Wayland tablet protocol; AppImage + `.deb`; test on GNOME and KDE.
 - **Android:** S-Pen via `MotionEvent`; `androidx.ink` fallback; back-gesture handling.
-- **iOS/iPadOS:** `UIPencilInteraction` bridge; `PencilKit` fallback for lowest latency; Files app integration.
+- **iOS/iPadOS:** `UIPencilInteraction` bridge; Files app integration.
 
 ### 3.4 Collaboration Features (beyond MVP)
 
@@ -335,9 +336,9 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 
 | Phase | Goal | Key deliverables | Gate |
 |---|---|---|---|
-| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on 3 platforms; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; CRDT library decided (done: Loro, ADR-004) |
+| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on Windows with a simulated pen; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; CRDT library decided (done: Loro, ADR-004). Windows simulated pen spike passes (done); real-hardware verification on target platforms is a Phase 2 exit requirement (ADR-001) |
 | **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; Loro sync; CI for the `loro_crdt` fork on five platforms | Automated test: host + 2 clients converge after random edits |
-| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Manual pen test on iPad, Galaxy Tab, Surface, Wacom; latency < 30 ms, measured from pointer-down to the first frame containing the first stroke segment, on the tablet's internal display |
+| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Manual pen test on iPad, Galaxy Tab, Surface, Wacom; real-hardware pen verification on the target platforms, including pressure, Bluetooth delay, and palm rejection (exit requirement, ADR-001). Latency: 95% of stroke-starts show their first ink within 3 frames + 5 ms of pen-down (30 ms at 120 Hz, 55 ms at 60 Hz), over at least 200 stroke-starts on the device's own screen |
 | **3. Collaboration** (2 weeks) | Multi-user presence and persistence | Ephemeral presence; cursors; undo/redo; SQLite persistence; reconnect | Fault-injection test: partition + heal → identical final state |
 | **4. Platform hardening** (2 weeks) | All 5 platforms build and behave | Installers; firewall/mDNS UX; responsive layouts; keyboard shortcuts; share sheet | Platform matrix smoke test on real devices |
 | **5. Polish & release** (1–2 weeks) | Export, accessibility | PNG/SVG/JSON; `.nibroom`; accessibility audit; contribution docs (Section 5) | Release candidate; user testing with 3–5 people on real LAN |
@@ -346,7 +347,7 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 ### 4.2 Artifacts to Maintain
 
 - **PRD** (this document + feature backlog).
-- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (WebSocket, message types, limits, discovery fallbacks; WebRTC mesh later). Numbers follow the topics, so ADR-006 was accepted after ADR-007, `ADR-007-persistence.md` (SQLite update log + verified snapshots, size limits).
+- **ADRs**: `ADR-001-stack.md` (Flutter + Stylet via our fork, pen gates; consequences include dependency license compatibility), `ADR-002-board-identity-and-keys.md` (CPace, board key), `ADR-003-host-migration.md` (tap to host, split-brain rules), `ADR-004-crdt.md` (Loro, via our fork), `ADR-005-element-model.md` (element map + z-order list, tombstone delete), `ADR-006-transport.md` (WebSocket, message types, limits, discovery fallbacks; WebRTC mesh later). Numbers follow the topics, so ADR-006 was accepted after ADR-007, `ADR-007-persistence.md` (SQLite update log + verified snapshots, size limits).
 - **Test plan**: convergence property tests, pen fidelity matrix, platform smoke matrix, security tests (wrong PIN, replay, tamper).
 - **Protocol spec**: join handshake, version-vector exchange, ephemeral state message schema, asset transfer.
 - **Threat model** (`docs/threat-model.md`): assumes public code and a readable protocol. Covers LAN attacker, rogue peer, malicious client, supply chain, data-at-rest, denied firewall.

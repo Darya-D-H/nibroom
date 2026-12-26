@@ -1,6 +1,6 @@
 # Q2 and Q8: Pen latency and Stylet
 
-**Status:** Draft. The four design questions are [answered](#h-decisions), and the [spike](#i-spike-results) has run on Windows with a simulated pen.
+**Status:** Accepted for Phase 0, see [ADR-001](../adr/ADR-001-stack.md#pen-input). The [spike](#i-spike-results) passed on Windows with a simulated pen. Real pens come in Phase 2.
 **Covers:** spec §2.1 (R2 to R5), §2.6, and the Phase 2 gate in §4.1.
 **Security:** pen input stays on the device, so there is nothing to encrypt or authenticate here. Strokes from other people are covered by [Q5](Q5-element-model.md).
 
@@ -382,6 +382,7 @@ Made on 2026-12-26:
 
 - Over all five runs, the 95th percentile was 14.2 to 15.2 ms, and the worst single stroke was 20.8 ms.
 - The last stage reads the pixel back from the desktop, so it includes the compositor but not the screen itself.
+- A simulated pen skips the digitizer and its driver. The target doesn't count those either, so that doesn't explain the gap to the calculation.
 - **The calculation was too careful for this computer.** Drawing and the compositor together took under one frame, not two.
 - At 120 Hz and 60 Hz the same computer would need about 18 ms and 35 ms for 95% (**calculated**: 1.6 ms plus two frames, which gives 15 ms at 144 Hz, as measured). No other refresh rate was measured, because that means changing the display settings.
 - A slower tablet will be slower, so the target stays as it is.
@@ -405,11 +406,11 @@ While drawing, a point reaches the frame that shows it in 4.0 ms (median) and 7.
 | Silent fallback, new rule | PASS on both versions |
 | Prediction on Windows | WARNING: not available |
 
-### The silent-fallback rule has to change
+### The silent-fallback rule changed
 
 The first rule was: warn if pressure and tilt are always 0. With Stylet 0.1.4, where the native data really is missing, **it doesn't fire**, because Flutter's basic events still carry pressure. With the working fork, it fires for a hovering pen, whose pressure is always 0, and for a pen without pressure.
 
-**New rule:** *Detect silent pen fallback by arrival, not by values. While a pen hovers or draws, count Flutter's pen events since the last native point. At 4, Stylet has fallen back: warn, log, and draw from Flutter's events. A stroke that ends without any native point counts too. Do not silently degrade.*
+**New rule, accepted 2026-12-26:** *Detect silent pen fallback by arrival, not by values. While a pen hovers or draws, count Flutter's pen events since the last native point. At 4, Stylet has fallen back: warn, log, and draw from Flutter's events. A stroke that ends without any native point counts too. Do not silently degrade.*
 
 With the working fork, that count never passed 2. With 0.1.4, the rule fired for every kind of pen. It can't run at app start, because nothing arrives until a pen is near. It runs from the pen's first movement, usually before it touches.
 
@@ -436,7 +437,7 @@ Keeping finished ink as one image brought it back to 10 ms, with no pixel differ
 - Android, iPad, macOS, and Linux. **The two iPad fixes in the fork have never been compiled by us**
 - Saving the stroke to the shared board. Q5's spike covers that
 
-## J. Changes for Turn 4
+## J. Changes made in Turn 4
 
 - **Spec §4.1:** the new target, how it is measured, and the Phase 0 gate from [H](#h-decisions).
 - **Spec §2.4 and §2.5:** draw from `nativeMotions`, and keep finished ink as images, not only behind a `RepaintBoundary`. Stylet has no S Pen squeeze or double-tap. PencilKit is a separate drawing engine, not a fallback for ours.

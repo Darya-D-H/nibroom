@@ -100,11 +100,27 @@ All 64 tests must pass, which takes about four minutes. Build again after every 
 
 Run it after every change to the Loro version, the fork, the Q5 model, or the Q7 handshake.
 
+### Pen spike (Q2 and Q8)
+Windows only. Needs Flutter 3.50.4 on the PATH, and Visual Studio 2022 with the C++ tools and a Windows SDK. Run from `spike/pen`:
+
+```
+flutter pub get --enforce-lockfile
+flutter analyze lib test tool
+dart run tool/build.dart
+flutter test
+```
+
+All 21 tests must pass, which takes about five minutes. The build step makes the app twice, with our Stylet fork and with the unfixed 0.1.4. Build again after every change in `lib`, or the tests use the old app.
+
+The tests move a simulated pen on the real screen. Don't use the mouse meanwhile, and leave the window at the top left uncovered.
+
+Run it after every change to the Flutter version or the Stylet fork.
+
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
 
 ## Decisions that affect this
-- ADR-001: Application stack. It has the Dart setup note.
+- ADR-001: Application stack. It has the setup notes. The pen spike is its evidence for pen input.
 - ADR-002: Board identity and keys. The Q7 spike is its evidence.
 - ADR-003: Host migration. The Q3 spike is its evidence.
 - ADR-004: CRDT library. The Q1 spike is its evidence.
@@ -115,4 +131,4 @@ Run it after every change to the Loro version, the fork, the Q5 model, or the Q7
 ## Open questions
 - Build commands per platform (with the first Flutter project)
 - Two clients syncing a stroke and a sticky note over the network (Phase 0 gate)
-- Pen fixture test (with the pen spike)
+- Pen tests on real hardware (Phase 2 exit)

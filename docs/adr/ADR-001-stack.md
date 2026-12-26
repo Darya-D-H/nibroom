@@ -1,13 +1,25 @@
 # ADR-001: Application stack
 
-**Status:** Proposed. The CRDT library is decided in [ADR-004](ADR-004-crdt.md). Pen input still needs its spike.
+**Status:** Accepted for Phase 0 (2026-12-26). Real pens must pass before Phase 2 ends, see [Pen input](#pen-input).
 **Date:** 2026-12-25
 
 ## Context
 Nibroom needs one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS, with good pen input and CRDT sync (spec Section 2.1). It will be open source under Apache-2.0 (Q9).
 
 ## Decision
-Flutter, Stylet, Loro, SQLite, and `bonsoir`. Loro is used through our fork of `loro_crdt` ([ADR-004](ADR-004-crdt.md)).
+Flutter 3.50.4, Stylet, Loro, SQLite, and `bonsoir`. Loro is used through our fork of `loro_crdt` ([ADR-004](ADR-004-crdt.md)), and Stylet through [our fork](https://github.com/Darya-D-H/stylet), tag `v0.1.4+nibroom.1`.
+
+### Pen input
+Why the stack is accepted for Phase 0:
+
+- **The fork:** Stylet 0.1.4 plus three fixes that upstream hasn't merged, and nothing else. Their authors stay credited. Without the Windows fix, no native pen data arrives there.
+- **Our rules:** draw from Stylet's native stream, notice when it falls silent, and never save or send predicted points. They are in the `nibroom-pen` skill.
+- **Latency:** the target is 3 frames + 5 ms, which is 26 ms at 144 Hz. Measured with a simulated pen at 144 Hz: 95% of stroke-starts within 14.9 ms in the last full test run. The worst stroke in any run took 20.8 ms.
+- **Prediction:** Android and iPad through Stylet (read in the source, not run). None on Windows, macOS, or Linux.
+
+**Phase 2 exit requires real-hardware pen verification on target platforms (Windows Surface Pen, Android S Pen, iPad Apple Pencil, Wacom on macOS/Linux). Phase 0 gate accepts Windows simulated pen.** It must cover pressure, 60 and 120 Hz screens, Bluetooth delay, and palm rejection. Nothing has run outside Windows, and we have never compiled the two iPad fixes.
+
+Details: [Q2 and Q8 design](../design/Q2-Q8-pen.md).
 
 ## Consequences
 
@@ -19,6 +31,8 @@ Flutter, Stylet, Loro, SQLite, and `bonsoir`. Loro is used through our fork of `
 **Negative**
 - We own the canvas rendering layer.
 - Every new dependency needs a license check before it is added. An incompatible license reopens this ADR.
+- Every Stylet update has to keep the three fixes, until upstream merges them.
+- At 60 Hz, the pen will feel slow on Windows, which has no prediction. Known limitation of v0.1.
 - Released apps must include the dependencies' license notices.
 - **A build downloads a program file.** On Windows and Linux, `sqlite3` (used by `sqflite_common_ffi`) fetches a prebuilt SQLite from its GitHub releases. It checks the SHA-256 against a list inside the package, and `pubspec.lock` pins the package. That protects against a changed download, not against a malicious release of the package. Before the first release, decide whether to keep a copy ourselves or build SQLite from source.
 - Commits, PRs, and code comments carry no agent attribution, and no agent-specific instruction or config file is committed. The `commit-msg` hook that checks commits is a local backstop only; it does not travel with the repo.
@@ -31,8 +45,8 @@ Read from each project's LICENSE file or registry entry on 2026-12-25. Transitiv
 
 | Dependency | License | OK for Apache-2.0 |
 |---|---|---|
-| Flutter | BSD-3-Clause | Yes |
-| Stylet | MIT | Yes |
+| Flutter 3.50.4, with `flutter_test` | BSD-3-Clause | Yes |
+| Stylet, our fork `v0.1.4+nibroom.1` | MIT, same as the original. The 24 hosted packages in the pen spike's lock file, checked 2026-12-26, are BSD-3 or Apache-2.0. On Android it adds `androidx.input:input-motionprediction` (Apache-2.0 by AndroidX's general license; not checked in the package) | Yes; keep the license text when redistributing |
 | Loro, `loro_crdt` | MIT; contains MPL-2.0 libraries (`imbl`, `imbl-sized-chunks` in Loro 1.21.3) | Yes, with conditions; see `NOTICE` and ADR-004 |
 | `bonsoir` | MIT | Yes |
 | `sqflite` | BSD-2-Clause | Yes |

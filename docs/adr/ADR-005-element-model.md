@@ -29,6 +29,14 @@ order     LoroMovableList   ids, back to front
 - **Readers check every value and never repair the document.** Bad elements are skipped; the rest is drawn.
 - **Ephemeral state:** one `EphemeralStore` per member, with a timeout of one year. We remove members ourselves. With Loro's default of 30 seconds, a device whose clock is further behind than that is invisible to everyone.
 
+### Rendering note (2026-12-26)
+The storage decision above doesn't change. This records how the canvas draws it, from the [pen spike](../design/Q2-Q8-pen.md#finished-ink-must-be-kept-as-an-image).
+
+- **Finished strokes are drawn into one image**, and each frame draws that image plus the stroke in progress. With 500 strokes, first ink went from 96 ms to about 10 ms (medians, measured with a simulated pen at 144 Hz).
+- **The image is a cache, not data.** Loro still holds every point of every stroke. That is what syncs and is saved.
+- **The cost:** changing one finished stroke, such as its color or undoing it, means drawing the image again. So does an edit from someone else.
+- **Open, for Phase 1:** pan and zoom need the image redrawn, or a cache that knows the zoom level. The spike did neither.
+
 ## Results
 
 Measured on one Windows desktop with Loro 1.21.3.

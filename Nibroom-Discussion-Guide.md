@@ -137,6 +137,10 @@ implementation begins.
 [ADR-004](docs/adr/ADR-004-crdt.md).
 
 ### Q2 — Pen latency budget
+**Answered (2026-12-26):** 95% of stroke-starts show ink within 3 frames + 5 ms of
+pen-down. See [ADR-001](docs/adr/ADR-001-stack.md#pen-input) and the
+[design](docs/design/Q2-Q8-pen.md).
+
 - What is the latency budget breakdown: OS → Stylet → Flutter → Canvas → display?
 - Where does Flutter lose the most milliseconds?
 - What exactly is the 30 ms target: end-to-end, or touch-down to first frame?
@@ -177,6 +181,9 @@ deleting hides, never removes. See
 - How does a reconnecting client prove it's rejoining the same board?
 
 ### Q8 — Stylet dependency risk and fallback
+**Answered (2026-12-26):** our fork of Stylet with three fixes, and Flutter's own
+pen events as the fallback. See [ADR-001](docs/adr/ADR-001-stack.md#pen-input).
+
 - What is the per-platform native-bridge fallback, and what's the minimum
   pen feature set it must cover?
 - What's the timeline cost if Stylet fails on one platform in Phase 2?
@@ -243,8 +250,8 @@ Turn 4 as ADRs are decided.
 undo scope, snapshot policy.
 
 **Contains:**
-- The rule: in-progress strokes, drags, and predicted points go through
-  **`EphemeralStore`**, never the board document. Commit on pointer-up.
+- The rule: in-progress strokes and drags go through **`EphemeralStore`**, never
+  the board document. Commit on pointer-up. Predicted points are never sent.
 - The rule: each user undoes only their own edits. Loro's `UndoManager` records
   only local ones.
 - The rule: snapshots + tail log, never unbounded update logs.

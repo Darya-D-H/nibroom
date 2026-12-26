@@ -104,13 +104,21 @@ All are in `spike/q4/test/`: 64 tests. Keep these as regression tests in the app
 
 Mutation checks: 16 defenses. `WITHOUT=<name>` removes one, and a test must fail: `counter`, `size`, `origin`, `queue`, `slow`, `silence`, `stuck`, `owner`, `claim`, `hash`, `eager`, `busy`, `roots`, `cap`, `again`, `patience`.
 
+### The pen spike tests
+All are in `spike/pen/test/`: 12 logic tests, and 9 that run the real app with a simulated pen. Keep these as regression tests in the app:
+- **Fallback:** the unfixed Stylet must trigger the warning, and the fixed one must not, for every kind of pen
+- **Fast curves:** every point arrives, also while Dart is blocked. Flutter's own events must lose points in the same test, or it proves nothing
+- **First ink:** 95% within 3 frames + 5 ms, on an empty board and with 500 strokes
+
+**Simulated pen input is not sandboxed to the app. Guard against stray input before running.** Check that the pen hovers over our own window before it touches anything. Don't use the mouse during a run. See `spike/pen/lib/fake_pen.dart`.
+
 ## Anti-patterns
 - Measuring a delay after a load and reporting it as the delay during it. The Q4 spike first did this: 0.57 s after, up to 4.1 s during.
 - Testing loops with two hosts: two linked hosts form a line, which can't loop. Use three.
 - Testing both sides of the handshake only against each other: matching mistakes on both sides pass.
 
 ## Decisions that affect this
-- ADR-001: Application stack. It records the license of Dart's `test` package (development only).
+- ADR-001: Application stack. The pen tests are its evidence for pen input. It also records the license of Dart's `test` package (development only).
 - ADR-002: Board identity and keys. The Q7 tests are its evidence.
 - ADR-003: Host migration. The Q3 tests are its evidence.
 - ADR-004: CRDT library. The Q1 tests are its evidence.
@@ -121,5 +129,5 @@ Mutation checks: 16 defenses. `WITHOUT=<name>` removes one, and a test must fail
 ## Open questions
 - Adversarial damaged updates: updates built with detailed knowledge of Loro's format (v0.2)
 - Fault injection (`toxiproxy` or `tc netem`): set up with the first sync spike
-- Pen test matrix: iPad, Galaxy Tab, Surface, Wacom (with the pen spike)
+- Pen test matrix: iPad, Galaxy Tab, Surface, Wacom (Phase 2 exit)
 - Platform smoke checklist: build, launch, draw, join (with the first Flutter build)

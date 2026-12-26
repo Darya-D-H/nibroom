@@ -13,7 +13,8 @@ description: Stack constraints, dependency rules, and repo working rules for Nib
 ## Rules
 
 **Stack**
-- Flutter + Stylet + Loro + SQLite + `bonsoir`, one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS.
+- Flutter 3.50.4 + Stylet + Loro + SQLite + `bonsoir`, one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS.
+- Pen input: Stylet through our fork, tag `v0.1.4+nibroom.1`. Rules are in `nibroom-pen`.
 - CRDT: Loro 1.21.3 through our fork of `loro_crdt`. Rules are in `nibroom-crdt`.
 - Contributors need Rust (rustup). The Loro library is compiled from source on each developer's machine.
 - SQLite: `sqflite` on Android/iOS/macOS, `sqflite_common_ffi` on Windows/Linux.
@@ -44,7 +45,7 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - `multicast_dns` for hosting: it can browse but not advertise.
 
 ## Decisions that affect this
-- ADR-001 — Application stack — Flutter, Stylet, SQLite, `bonsoir`. Proposed.
+- ADR-001 — Application stack — Flutter, Stylet through our fork, SQLite, `bonsoir`. Accepted for Phase 0; real pens must pass before Phase 2 ends.
 - ADR-002 — Board identity and keys — CPace on the `cryptography` package, shared board key, any member can host. Accepted.
 - ADR-003 — Host migration — tap to host, no automatic election, a settled host is never forced off. Accepted.
 - ADR-004 — CRDT library — Loro 1.21.3 through our fork of `loro_crdt`. Accepted.
@@ -53,5 +54,4 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - ADR-007 — Persistence — SQLite, numbered updates, two verified snapshots, size limits. Accepted.
 
 ## Open questions
-- Native pen fallback per platform (Q8)
 - Licenses of transitive dependencies (due before Phase 1)
