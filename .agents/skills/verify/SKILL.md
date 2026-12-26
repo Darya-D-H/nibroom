@@ -112,7 +112,11 @@ flutter test
 
 All 21 tests must pass, which takes about five minutes. The build step makes the app twice, with our Stylet fork and with the unfixed 0.1.4. Build again after every change in `lib`, or the tests use the old app.
 
-The tests move a simulated pen on the real screen. Ask the person at the computer first, and never run them while a game or another full-screen program is open: the test window covers it, and the tests fail. Don't use the mouse meanwhile, and leave the window at the top left uncovered.
+**Pen tests take over the screen.** Before running them, ask the user first. Check for full-screen apps before each step. Do not run them while the user is actively using the computer.
+
+**Simulated pen input is not sandboxed.** It can move the mouse outside the test window and affect other apps, such as selections in an editor or a full-screen game. Runtime position checks help but don't eliminate the risk. Ask before running.
+
+Each app test refuses to start when Windows reports a full-screen app. That check can miss some, so look as well. Nobody should use the mouse during a run, and the window at the top left must stay uncovered.
 
 Run it after every change to the Flutter version or the Stylet fork.
 

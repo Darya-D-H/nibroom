@@ -19,6 +19,7 @@ description: How Nibroom is tested. Apply when writing or changing a test, a spi
 - Send PIN guesses in parallel as well as one by one.
 - **Never write a passing test for wrong behavior.** State the right behavior, tag the test `known-issue`, and skip it in `dart_test.yaml` with a link to the ADR that accepts it. Example: `spike/q5`.
 
+- **A test change verified only against saved results is not a verified change until it's actually run.** Say so in the report, and name the tests.
 - Label every number as measured or calculated. If it depends on the computer, say so, and repeat an older measurement on the same day before comparing. Example: loading 50,000 elements took 0.9 s in Q5 and 1.0 to 1.9 s in Q10, on the same computer.
 
 ## Patterns
@@ -110,7 +111,11 @@ All are in `spike/pen/test/`: 12 logic tests, and 9 that run the real app with a
 - **Fast curves:** every point arrives, also while Dart is blocked. Flutter's own events must lose points in the same test, or it proves nothing
 - **First ink:** 95% within 3 frames + 5 ms, on an empty board and with 500 strokes
 
-**Simulated pen input is not sandboxed to the app. Guard against stray input before running.** Check that the pen hovers over our own window before it touches anything. Don't use the mouse during a run. See `spike/pen/lib/fake_pen.dart`.
+**Pen tests take over the screen.** Before running them, ask the user first. Check for full-screen apps before each step. Do not run them while the user is actively using the computer.
+
+**Simulated pen input is not sandboxed.** It can move the mouse outside the test window and affect other apps, such as selections in an editor or a full-screen game. Runtime position checks help but don't eliminate the risk. Ask before running.
+
+The position check is in `spike/pen/lib/fake_pen.dart`: the pen must hover over our own window before it touches anything.
 
 ## Anti-patterns
 - Measuring a delay after a load and reporting it as the delay during it. The Q4 spike first did this: 0.57 s after, up to 4.1 s during.

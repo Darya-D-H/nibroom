@@ -2,14 +2,30 @@
 library;
 
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 
+/// Whether Windows reports a full-screen app, game, or presentation. The answer goes in a C int.
+final _state = DynamicLibrary.open('shell32.dll')
+    .lookupFunction<Int32 Function(Pointer<Int32>), int Function(Pointer<Int32>)>(
+      'SHQueryUserNotificationState',
+    );
+final _malloc = DynamicLibrary.open('msvcrt.dll')
+    .lookupFunction<Pointer<Int32> Function(IntPtr), Pointer<Int32> Function(int)>('malloc');
+
+void refuseFullScreen() {
+  final state = _malloc(4);
+  if (_state(state) != 0) fail('cannot tell whether a full-screen app is open');
+  if (const [2, 3, 4].contains(state.value)) fail('a full-screen app is open, so the pen tests must not run');
+}
+
 /// Runs the real app in its own process with a simulated pen. Build it first: dart run tool/build.dart.
 /// One at a time, because Windows has one pen. Don't use the mouse meanwhile.
 Map<String, dynamic> run(String build, String mode) {
+  refuseFullScreen();
   final out = File('build/$mode-$build.json').absolute;
   if (out.existsSync()) out.deleteSync();
   Process.runSync('build\\$build\\pen_spike.exe', [mode, out.path]);
