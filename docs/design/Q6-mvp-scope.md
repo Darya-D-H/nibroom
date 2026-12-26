@@ -24,11 +24,11 @@ The spec wants all five at once. Our proof so far covers **one**: every spike ra
 | **Windows** | Release | All spikes ran here |
 | **Android** | Release | Covers tablets, where the pen matters most, and phones, whose cameras scan the QR code. Can be built on this computer. Stylet's Android code needs none of our three fixes, but has never been run by us |
 | iPad, iPhone | Next | Needs Xcode, so in practice a Mac or a cloud build, plus [$99 a year](https://developer.apple.com/programs/whats-included/) to give the app to others. Two of the three Stylet fixes are for iPad, and we have never compiled them |
-| macOS, Linux | After that | Less pen use, and nobody is asking for them yet |
+| macOS, Linux | After that | Less useful with a pen: most Macs and Linux computers have no pen screen, so it takes a separate tablet |
 
 - **All five keep building in CI**, as ADR-004 already requires for our Loro fork. "Later" means not tested by hand and not released, so problems still show up early.
 - **If you have an iPad and a Mac but no Android tablet, swap iPad and Android.** The reasoning is the same: one desktop platform and one pen tablet platform.
-- **Android is changing its rules.** Apps installed outside the Play Store must come from a verified developer. That started in four countries in September 2026, and Google [says](https://android-developers.googleblog.com/2026/03/android-developer-verification-rolling-out-to-all-developers.html) the rest follow from 2027. Testing on our own devices still works. Registering is something you would have to do before others can install it easily.
+- **Android is changing its rules.** Apps installed outside the Play Store must come from a verified developer. That was due to start in four countries in September 2026, and Google [says](https://android-developers.googleblog.com/2026/03/android-developer-verification-rolling-out-to-all-developers.html) the rest follow from 2027. Testing on our own devices still works. Registering is something you would have to do before others can install it easily.
 
 ## B. What we refuse to cut
 
@@ -37,7 +37,7 @@ The spec wants all five at once. Our proof so far covers **one**: every spike ra
 | CPace joining, host approval, encryption | The code is public, so no release goes out without them (ADR-002) |
 | Reading everything from others as hostile, and the size limits | A member could otherwise crash or fill everyone's app (ADR-005, ADR-007) |
 | Saving on every device, reconnecting, and merging offline edits | Losing work once loses the user |
-| **Host this board** | Otherwise the board stops for everyone when one laptop closes. The Q3 and Q7 spikes already prove it |
+| **Host this board** | Otherwise the board stops for everyone when one laptop closes. The Q3 and Q7 spikes prove it, on one computer |
 | "Visible on LAN" with Stop, and no internet calls | The promise of the product |
 | Pen: pressure, every point, an eraser, pen-only mode, the latency target | The other promise |
 | Undo of your own edits only | Without it, people are afraid to touch a shared board |
