@@ -427,9 +427,11 @@ Keeping finished ink as one image brought it back to 10 ms, with no pixel differ
 
 **Confirmed as a gap.** Stylet reports no prediction, and none arrived. It has an option, off by default, that needs experimental Microsoft packages. I didn't install them. So there was no difference between perceived and measured latency to compare.
 
-### Building needs more tools
+### Building on Windows
 
-`flutter build windows` doesn't work here yet, for two reasons: Visual Studio lacks the "Desktop development with C++" workload, and Windows Developer Mode is off. The CMake component was installed on 2026-12-26, but isn't enough alone. The spike calls the installed compiler directly (`tool/build.dart`). The real app shouldn't. Stylet's own C++ tests need the same build, so they **weren't run**.
+**`flutter build windows` works since 2026-12-26**, in release and profile mode. It needed the "Desktop development with C++" workload in Visual Studio and Windows Developer Mode ([setup](../adr/ADR-001-stack.md#setup)).
+
+The spike ran before that, so it calls the compiler directly (`tool/build.dart`). It keeps that script, because it also builds the version with the unfixed Stylet for comparison. The real app should use the normal build. Stylet's own C++ tests **weren't run**.
 
 ### Not tested
 
