@@ -120,6 +120,22 @@ Each app test refuses to start when Windows reports a full-screen app. That chec
 
 Run it after every change to the Flutter version or the Stylet fork.
 
+### Phase 0 demo
+Windows only. Needs Rust, like Q1, and Flutter and Visual Studio, like the pen spike. Run from `spike/demo`:
+
+```
+flutter pub get --enforce-lockfile
+flutter analyze lib test tool
+flutter build windows --debug -t tool/check.dart
+flutter test
+```
+
+The one test must pass. It starts the app twice, as two processes with hidden windows. They join with an address, a PIN, and an approval, then each draws a stroke and adds a note. Both boards must be equal, and both strokes must be on both canvases. It doesn't use the mouse, the keyboard, or the screen, so it is safe to run while someone works. Build again after every change in `lib` or `tool`, or in the spikes it uses.
+
+To try it by hand: `flutter build windows`, then start `build/windows/x64/runner/Release/demo_spike.exe` twice.
+
+It doesn't cover mDNS, a second device, a real pen, or saving.
+
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.
 
@@ -133,6 +149,6 @@ Run it after every change to the Flutter version or the Stylet fork.
 - ADR-007: Persistence. The Q10 spike is its evidence.
 
 ## Open questions
-- Build commands per platform (with the first Flutter project)
-- Two clients syncing a stroke and a sticky note over the network (Phase 0 gate)
+- Build commands for the other platforms
+- mDNS: no spike has used it yet
 - Pen tests on real hardware, for the platforms being released (Phase 2 exit)

@@ -56,5 +56,6 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - ADR-007 — Persistence — SQLite, numbered updates, two verified snapshots, size limits. Accepted.
 
 ## Open questions
+- `material_ui`: Flutter 3.50 deprecates its built-in Material library in favor of this package. The demo still uses the built-in one. Decide in Phase 1, with an ADR
 - Packages to choose for v0.1, each with a license check: showing and scanning QR codes, picking files, and building the Windows installer
 - Licenses of transitive dependencies (due before Phase 1)

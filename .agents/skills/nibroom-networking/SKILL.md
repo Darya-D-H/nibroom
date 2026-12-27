@@ -118,4 +118,5 @@ Any member can host: advertise the same `boardId` with a new `sessionId`, PIN, Q
 
 ## Open questions
 - Real mDNS, phones, Wi-Fi, and hotspots: nothing has been tested there yet. Phase 1 starts with a real Windows ↔ Android test, without internet or mocks
+- Two limits when joining: 10 seconds to prove the secret, then 60 for a person's approval. The Q4 spike has one limit of 10 seconds for both, so don't copy it (ADR-006)
 - What delays small edits during a large load: a busy host, or waiting behind the backlog

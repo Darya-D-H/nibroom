@@ -144,6 +144,7 @@ There is **one id, Loro's peer id**. It names the author of an edit and identifi
 - **Edits under an offline member's id get in.** The host must accept them, because members pass on each other's old edits. The comparison reports it when the owner returns.
 - **A hostile host receives its members' tokens** and could use one at another host while that board is open.
 - **iPhone hotspots, for the v0.3 mesh:** [others report](https://developer.apple.com/forums/thread/773086) that devices on an iOS 18 hotspot can't reach each other. We haven't tested it. If true, a mesh can't work there. Sending through the host is unaffected.
+- **The spike gives a person too little time to approve someone.** The joiner stops after 10 seconds, and that includes the wait for approval, which should last up to 60 (ADR-002). Found with the Phase 0 demo, which works around it with one longer limit. The app needs two limits: 10 seconds to prove the secret, then 60 for the approval.
 - **Not tested:** mDNS, phones, real Wi-Fi, hotspots, mesh, cameras, and permission dialogs.
 
 ## Alternatives considered
