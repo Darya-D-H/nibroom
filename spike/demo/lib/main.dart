@@ -2,6 +2,7 @@
 // The app's own Material needs a new package (material_ui), which is a Phase 1 decision.
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,8 @@ import 'package:q5_spike/board.dart' hide Element;
 import 'package:q5_spike/board.dart' as q5 show Element;
 import 'package:q7_spike/handshake.dart' show randomBytes;
 
+import 'lan.dart';
+
 const canvasKey = ValueKey('canvas');
 
 /// The spike's 10 seconds also cover the wait for a person's approval, which may take 60 (ADR-002).
@@ -21,7 +24,10 @@ const _timing = Timing(prove: Duration(seconds: 70));
 void main() => runApp(const Demo());
 
 class Demo extends StatefulWidget {
-  const Demo({super.key});
+  const Demo({super.key, this.network = true});
+
+  /// False: stay on this computer, without discovery.
+  final bool network;
   @override
   State<Demo> createState() => DemoState();
 }
@@ -32,12 +38,27 @@ class DemoState extends State<Demo> {
   String message = '';
   bool busy = false;
   final asking = <String>[];
-  final address = TextEditingController(), pin = TextEditingController(), note = TextEditingController();
+  final address = TextEditingController(),
+      pin = TextEditingController(),
+      note = TextEditingController();
   StrokeBuilder? drawing;
   int? _pointer;
+  final lan = Lan();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.network) return;
+    lan.addListener(_refresh);
+    lan.search().ignore();
+  }
+
+  void _refresh() => mounted ? setState(() {}) : null;
 
   @override
   void dispose() {
+    lan.removeListener(_refresh);
+    lan.stop().ignore();
     _changes?.unsubscribe();
     node?.dispose();
     drawing?.dispose();
@@ -48,6 +69,7 @@ class DemoState extends State<Demo> {
   }
 
   void _onEvent(Map<String, Object?> e) {
+    log('$e');
     if (!mounted) return;
     setState(() {
       switch (e['event']) {
@@ -71,6 +93,7 @@ class DemoState extends State<Demo> {
     });
     final n = Node(
       name: name,
+      addresses: widget.network ? await lanAddresses() : const ['127.0.0.1'],
       boardId: randomBytes(16),
       boardKey: key,
       timing: _timing,
@@ -87,6 +110,7 @@ class DemoState extends State<Demo> {
         message = '';
       });
     } catch (e) {
+      log('failed: $e');
       n.dispose();
       if (mounted) setState(() => message = explain(e));
     } finally {
@@ -94,13 +118,30 @@ class DemoState extends State<Demo> {
     }
   }
 
-  void _host() => _start('Host', randomBytes(32), (n) => n.host()).ignore();
+  void _host() => _start('Host', randomBytes(32), (n) async {
+    await n.host();
+    if (widget.network) await lan.advertise(n);
+  }).ignore();
 
   void _join() {
     final uri = parseAddress(address.text);
     if (uri == null) return setState(() => message = 'The address looks like 127.0.0.1:50000.');
-    _start('Guest', const [], (n) => n.joinTyped(uri, pin.text.trim())).ignore();
+    _joinAny([uri]);
   }
+
+  /// A found board can have several addresses, and some may lead nowhere.
+  void _joinAny(List<Uri> uris) => _start('Guest', const [], (n) async {
+    for (final uri in uris) {
+      log('trying $uri');
+      try {
+        return await n.joinTyped(uri, pin.text.trim());
+      } catch (e) {
+        final unreachable = e is SocketException || '$e'.contains('timeout before connecting');
+        if (!unreachable || uri == uris.last) rethrow;
+        log('$uri: $e');
+      }
+    }
+  }).ignore();
 
   void _decide(bool approve) => setState(() => node!.decide(asking.removeAt(0), approve));
 
@@ -164,10 +205,18 @@ class DemoState extends State<Demo> {
     home: Scaffold(
       body: Column(
         children: [
-          Padding(padding: const EdgeInsets.all(8), child: node == null ? _startBar() : _boardBar()),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: node == null ? _startBar() : _boardBar(),
+          ),
           if (message.isNotEmpty) Semantics(liveRegion: true, child: Text(message)),
           if (asking.isNotEmpty) _askBar(),
-          Expanded(child: node == null ? const SizedBox() : _canvas()),
+          Expanded(child: node == null ? _found() : _canvas()),
+          if (widget.network)
+            SizedBox(
+              height: 90,
+              child: ListView(reverse: true, children: [for (final l in lines.reversed) Text(l)]),
+            ),
         ],
       ),
     ),
@@ -194,13 +243,28 @@ class DemoState extends State<Demo> {
     ],
   );
 
+  Widget _found() => ListView(
+    children: [
+      if (widget.network) const Text('Boards on this network (type the PIN first):'),
+      for (final f in lan.found.values)
+        ListTile(
+          title: Text('${f.title}, hosted by ${f.host}'),
+          subtitle: Text(f.uris.join('  ')),
+          onTap: busy || f.uris.isEmpty ? null : () => _joinAny(f.uris),
+        ),
+    ],
+  );
+
   Widget _boardBar() {
     final n = node!;
     return Wrap(
       spacing: 12,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (n.hosting) SelectableText('Address ${Uri.parse(n.uri).authority}  PIN ${n.pin}'),
+        if (n.hosting)
+          SelectableText(
+            'Address ${n.addresses.map((a) => '$a:${Uri.parse(n.uri).port}').join(' or ')}  PIN ${n.pin}',
+          ),
         if (!n.hosting && n.upstream != null) const Text('Connected to the host'),
         _field(note, 'Note', _addNote),
         ElevatedButton(onPressed: _addNote, child: const Text('Add note')),

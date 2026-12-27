@@ -96,6 +96,7 @@ class Node {
     required this.onEvent,
     this.limits = const Limits(),
     this.timing = const Timing(),
+    this.addresses = const ['127.0.0.1'],
     Uint8List? content,
   }) {
     _open(content);
@@ -107,6 +108,9 @@ class Node {
   List<int> boardKey;
   final Limits limits;
   final Timing timing;
+
+  /// Where others reach us, best first. The default stays on this computer.
+  final List<String> addresses;
   final void Function(Map<String, Object?>) onEvent;
   late Timer _ticker;
 
@@ -628,11 +632,11 @@ class Node {
   bool get settled =>
       hosting && _hostingFor.elapsed >= timing.settle && _members.isNotEmpty;
   String? get session => hosting ? hex(_host!.sessionId) : _upstreamSession;
-  String get uri => 'ws://127.0.0.1:${_server!.port}';
+  String get uri => 'ws://${addresses.first}:${_server!.port}';
   String get pin => _host!.pin;
 
   Future<Invite> invite() async => Invite(
-    addresses: ['127.0.0.1'],
+    addresses: addresses,
     port: _server!.port,
     boardId: boardId,
     sessionId: _host!.sessionId,
@@ -674,7 +678,13 @@ class Node {
         return done;
       },
     );
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final local = addresses.first == '127.0.0.1';
+    final server = local
+        ? await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+        : await HttpServer.bind(
+            InternetAddress.anyIPv4,
+            defaultPort,
+          ).catchError((_) => HttpServer.bind(InternetAddress.anyIPv4, 0));
     server.listen((r) async {
       final ws = await accept(r).catchError((_) => null);
       if (ws == null) return;

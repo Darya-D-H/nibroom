@@ -180,7 +180,7 @@ Scope decided on 2026-12-27; reasons in `docs/design/Q6-mvp-scope.md`. What is d
 - Grid (toggle).
 
 **Collaboration**
-- **Basic presence:** a list of who is here, with a name and a color per person.
+- **Basic presence:** a list of who is here, with a name and a color per person. People can change their name while connected.
 - Everyone's pen starts in their own color, which shows who drew what. It isn't proof: anyone can pick another color, and elements store no author in v0.1 (ADR-005).
 - Live cursors with name labels.
 - In-progress strokes and drags as **ephemeral state** (`EphemeralStore`, not the board document).
@@ -282,7 +282,7 @@ Scope decided on 2026-12-27; reasons in `docs/design/Q6-mvp-scope.md`. What is d
 - **Encrypted transport** — AES-GCM with new traffic keys per connection.
 - **Join key exchange** — must resist offline PIN guessing by an attacker who has read the source: CPace, a PAKE, for PIN, QR, and rejoining (ADR-002). No public release without it.
 - **No outbound internet calls** in MVP — verifiable by firewall test.
-- **Kick/block** — replace the board key, PIN, and QR code; remaining members get the new key. Members who were offline must be approved again. **Limit:** a kicked member keeps the old key, so members who were offline during the kick trust a board that person hosts until they meet a host with the new key (ADR-003).
+- **Kick/block** (v0.2) — replace the board key, PIN, and QR code; remaining members get the new key. Members who were offline must be approved again. **Limit:** a kicked member keeps the old key, so members who were offline during the kick trust a board that person hosts until they meet a host with the new key (ADR-003).
 - **Dishonest host** — can show members different boards and lie about the comparison. Not noticed until someone else hosts. Known limitation of v0.1, described in `SECURITY.md` (ADR-006).
 - **Borrowed peer id** — edits under an offline member's id are accepted, and noticed when that member returns (ADR-006).
 - **Passive discovery only** — no port scanning, no ARP sweeps.
@@ -338,10 +338,10 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 
 | Phase | Goal | Key deliverables | Gate |
 |---|---|---|---|
-| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on Windows with a simulated pen; WS/CRDT loopback proof (done). **Still open:** mDNS, which no spike has used yet | Spike demo: two windows sync a stroke and a sticky note (done, `spike/demo`); CRDT library decided (done: Loro, ADR-004). Windows simulated pen spike passes (done); real-hardware verification on the platforms being released is a Phase 2 exit requirement (ADR-001) |
-| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; Loro sync; CI for the `loro_crdt` fork on five platforms. **First item:** a real Windows ↔ Android test on a local network without internet, with no mocks | Automated test: host + 2 clients converge after random edits |
-| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Real-hardware pen verification on the platforms being released, including pressure, Bluetooth delay, and palm rejection (exit requirement, ADR-001). For v0.1: Windows (Surface Pen or Wacom, if available) and Android (S Pen). Say so openly if a platform's pen isn't available. Each later platform tests its own pen before its release. Latency: 95% of stroke-starts show their first ink within 3 frames + 5 ms of pen-down (30 ms at 120 Hz, 55 ms at 60 Hz), over at least 200 stroke-starts on the device's own screen |
-| **3. Collaboration** (2 weeks) | Multi-user presence and persistence | Ephemeral presence; cursors; undo/redo; SQLite persistence; reconnect | Fault-injection test: partition + heal → identical final state |
+| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on Windows with a simulated pen; WS/CRDT loopback proof (done). mDNS moved to the first item of Phase 1 | Spike demo: two windows sync a stroke and a sticky note (done, `spike/demo`); CRDT library decided (done: Loro, ADR-004). Windows simulated pen spike passes (done); real-hardware verification on the platforms being released is a Phase 2 exit requirement (ADR-001) |
+| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay, including the messages for cursors and strokes in progress; Loro sync; SQLite persistence; CI for the `loro_crdt` fork on five platforms. **First item:** a real Windows ↔ Android test on a local network without internet, with no mocks. Plan: `docs/design/Phase-1-plan.md` | Two real devices sync a stroke and a sticky note, found by mDNS. Automated test: host + 2 clients converge after random edits |
+| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes, stroke eraser; a color per tool; others' strokes visible while they are drawn | Real-hardware pen verification on the platforms being released, including pressure, Bluetooth delay, and palm rejection (exit requirement, ADR-001). For v0.1: Windows (Surface Pen or Wacom, if available) and Android (S Pen). Say so openly if a platform's pen isn't available. Each later platform tests its own pen before its release. Latency: 95% of stroke-starts show their first ink within 3 frames + 5 ms of pen-down (30 ms at 120 Hz, 55 ms at 60 Hz), over at least 200 stroke-starts on the device's own screen |
+| **3. Collaboration** (2 weeks) | Multi-user presence and changing hosts | Presence list; live cursors with a color per person; undo/redo; QR scanning; **Host this board** | Fault-injection test: partition + heal → identical final state |
 | **4. Platform hardening** (2 weeks) | Windows and Android behave; all 5 platforms build | Installers; firewall/mDNS UX; responsive layouts; keyboard shortcuts; share sheet | Platform matrix smoke test on real devices |
 | **5. Polish & release** (1–2 weeks) | Export, accessibility | PNG; `.nibroom`; accessibility audit; contribution docs (Section 5) | Release candidate; user testing with 3–5 people on real LAN |
 | **6. Scale** (ongoing) | Resilience and performance | WebRTC mesh; benchmarks | 10k-element board at 60 FPS; host migration under load |

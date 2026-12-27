@@ -30,7 +30,7 @@ void main(List<String> args) {
       f.renameSync('$dir/$name'); // The other side never sees half a file.
     }
 
-    await t.pumpWidget(const Demo());
+    await t.pumpWidget(const Demo(network: false));
     if (host) {
       await t.tap(find.text('Host a board'));
       final shown = find.textContaining('PIN ');

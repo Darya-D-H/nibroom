@@ -1,6 +1,6 @@
 # Phase 1 plan: Foundation
 
-**Status:** Draft of 2026-12-28, waiting for approval. No code until then.
+**Status:** Approved on 2026-12-28, with the changes marked in B, E, F, and G.
 **Based on:** spec [Section 4.1](../../Nibroom-Spec-v1.md), ADR-001 to ADR-007, and the [v0.1 scope](Q6-mvp-scope.md).
 
 Phase 1 is done when both are true:
@@ -40,6 +40,7 @@ Each step starts only after the gate before it has passed.
 **1b. Make the demo ready for a network.** It is still the spike, and still throwaway:
 - Listen on the local network. Today it accepts connections from the same computer only.
 - Advertise and find boards with `bonsoir`, following the record in the [Q4 design](Q4-transport-and-discovery.md). Address and PIN stay as the fallback.
+- List the host's own addresses in the mDNS record too (`a`, up to three). On this computer, mDNS answered with the address of a virtual VMware adapter, which other devices can't reach (measured). The joiner tries the address from mDNS first and the listed ones second, and logs which one worked. If the test confirms this, `a` goes into ADR-006.
 - Write a log on both devices: what was found, how long it took, and why something failed.
 
 *Gate:* the existing two-window test still passes.
@@ -92,13 +93,15 @@ Written new from the ADRs. The spikes are the reference and are not copied, beca
 - **Peer id:** derived from a random token that is made at each opening and kept only in memory. It is **not** derived from the board key, because then two devices could get the same id.
 - **Board comparison:** after each sync, and after 2 quiet seconds, at most every 30 seconds.
 - **Reconnecting** to the same host, without a new approval.
+- **EPHEMERAL messages:** the relay passes on cursors and strokes in progress. A stroke is sent in chunks, each key at least 2 ms apart, and is saved to the board only when the pen lifts. Predicted points stay on the device and are never sent. Phase 1 builds and tests this without drawing it. **Phase 2 draws it,** so others see a stroke while it is being made.
+- **Display name:** sent in JOIN, and it can be changed while connected. That needs one new message (RENAME, member to host). The host checks it like the name in JOIN and sends everyone the new MEMBERS list. The number goes into ADR-006 with this step.
 
 *Gate:* the published CPace test values pass, and so do the ported Q7 and Q4 tests. Every defense is removed once, and a test must fail each time.
 
 ### Step 4. Board and saving
 
 - **Element model (ADR-005):** an element map and an order list, creating in two commits, deleting by hiding, and per-user undo.
-- **Presence:** cursors and strokes in progress, with the 2 ms rule.
+- **Presence:** connect the store for cursors and strokes in progress to the messages from step 3.
 - **Saving (ADR-007):** SQLite with `board_id`, numbered updates, two verified snapshots, and no compacting past a gap.
 - **App:** only what is needed to use this: host, join, let in, draw, note, reopen. The real canvas and pen come in Phase 2.
 
@@ -145,16 +148,18 @@ Android's new [local network permission](https://developer.android.com/privacy-a
 | Until the review is done | A tag may create a **draft** release. The job can't publish |
 | After the review | You publish the draft by hand |
 
-**Signing:** you keep the Android key and sign on your own computer, so no key is ever in GitHub. Windows files get checksums and GitHub's record of where they were built, because v0.1 has no paid certificate. Friends get test builds from you directly.
+**Signing:** you keep the Android key on your own computer, outside the repository, and sign there. No key is ever in GitHub. [RELEASE.md](../../RELEASE.md#the-android-signing-key) says where it is. Windows files get checksums and GitHub's record of where they were built, because v0.1 has no paid certificate. Friends get test builds from you directly.
 
 ## E. Differences from the spec
 
 - **Saving moves from Phase 3 to Phase 1,** as you asked. Presence moves partly.
-- **"Host this board" and kicking are in no phase yet.** I recommend Phase 3, next to reconnecting across hosts. The message numbers are reserved from the start, so nothing has to change later.
+- **"Host this board" is in Phase 3,** next to reconnecting across hosts. The message numbers are reserved from the start, so nothing has to change later.
+- **Kicking is v0.2,** as in spec Section 3.4. It isn't part of any v0.1 phase.
+- **Pen tools and colors are Phase 2:** pen with pressure width, stroke eraser, rectangle, ellipse, line, arrow, text, and sticky notes, with a color per tool. Each person also has a cursor color.
 - **Scanning QR codes** needs a camera package that isn't chosen. Phase 1 builds the handshake for it, and the camera comes in Phase 3.
 - **Section 4.3 names `fast_check` and `toxiproxy`.** The spikes didn't need them, and neither does Phase 1.
 
-If you approve, I update Section 4.1 to match.
+Spec Section 4.1 is updated to match.
 
 ## F. Risks
 
@@ -164,11 +169,15 @@ If you approve, I update Section 4.1 to match.
 | mDNS works in one direction only, or not at all | Stop and report. QR code and address still work, but the design changes |
 | Loro makes CI slow. Its first build took about 5 minutes here | Keep the compiled result between runs |
 | The new code has a flaw the spikes didn't | Ported tests, and each defense removed once. That doesn't replace the outside review |
+| Nobody can look up later who drew something. Elements store no author in v0.1 (ADR-005), so only live cursors and colors show it, and colors can be changed | Accepted. If it's wanted later, a small change to ADR-005 adds an optional author field, as a hint and not as proof |
 | The 0.2 s target is still missed (up to 4.1 s in the spike) | Known, and planned for Phase 2 (ADR-006) |
 
 ## G. Decisions
 
-1. **Install the Android tools** listed in C?
-2. **Pull requests from step 2 on, with a protected `main`?** Recommended: I open them, and you merge.
-3. **"Host this board" and kicking in Phase 3?** Recommended.
-4. **Release files as in D?** Recommended.
+All made on 2026-12-28.
+
+1. **Android tools:** installed as listed in C.
+2. **Pull requests from now on,** with a protected `main`. The coding agent opens them, and the maintainer merges.
+3. **"Host this board" in Phase 3, kicking in v0.2.**
+4. **Release files as in D.** The maintainer keeps the Android key.
+5. **`material_ui`** is accepted, and so are the licenses of the motion prediction packages.

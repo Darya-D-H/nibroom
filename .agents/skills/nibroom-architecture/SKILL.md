@@ -31,6 +31,7 @@ description: Stack constraints, dependency rules, and repo working rules for Nib
 - No agent attribution in commit messages, PR titles or bodies, or code comments: no agent co-author trailers, no "Generated with" lines.
 - Every commit is authored by the maintainer's configured git identity.
 - Never commit an agent-specific instruction or config file. Skills in `.agents/skills/` are the exception.
+- `main` is protected. Work on a branch and open a PR; the maintainer merges.
 - Allowed without asking: `git add`, `commit`, `push`; `gh repo create`; `gh pr create`; `gh api`.
 - Ask first: force-push, history rewrite, deletion, anything touching other repos, anything else destructive or irreversible.
 - A local `commit-msg` hook rejects agent attribution. Hooks are not pushed, so a fresh clone doesn't have it. Follow the rule either way, and never skip the hook with `--no-verify`.
