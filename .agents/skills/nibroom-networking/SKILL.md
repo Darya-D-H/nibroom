@@ -117,5 +117,5 @@ Any member can host: advertise the same `boardId` with a new `sessionId`, PIN, Q
 - ADR-007: Persistence. It has the memory figures behind the size limits
 
 ## Open questions
-- Real mDNS, phones, Wi-Fi, and hotspots: nothing has been tested there yet
+- Real mDNS, phones, Wi-Fi, and hotspots: nothing has been tested there yet. Phase 1 starts with a real Windows ↔ Android test, without internet or mocks
 - What delays small edits during a large load: a busy host, or waiting behind the backlog

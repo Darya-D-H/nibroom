@@ -66,6 +66,7 @@ description: Pen input rules for Nibroom - Stylet, latency, prediction, eraser, 
 - Keep the settled part of a very long stroke as an image too.
 
 **Stroke shape**
+- Store tilt with the stroke. Shading with it comes in v0.2.
 - Pressure is normalized to 0 to 1. The curve has a gamma, a minimum width, and a maximum width, all adjustable. The spike used 0.6 and 1 to 6 pixels, which are placeholders until someone tries a real pen.
 - Simplify with Ramer-Douglas-Peucker when the stroke is committed, to keep the CRDT small. Never while drawing. Count the width as well as the position. The spike used a tolerance of 0.3 pixels.
 - Don't use recursion for it: a long stroke could overflow the stack.
@@ -107,4 +108,4 @@ The worst stroke in the spike's runs took 20.8 ms, in the first run. A later run
 - The ink cache with pan and zoom (Phase 1)
 - Windows prediction in v0.2 or later: our own guesses, which can snap back visibly when wrong, or a different pen library
 - Stylet's C++ tests have never been run; run them before proposing the fork's changes upstream
-- Real pens, pressure, Bluetooth, palms, and 60 and 120 Hz screens (Phase 2)
+- Real pens, pressure, Bluetooth, palms, and 60 and 120 Hz screens (Phase 2, for the platforms being released). For v0.1: S Pen on a Galaxy Tab S9, and a Surface Pen or Wacom on Windows if one is available. If not, say so in the release notes

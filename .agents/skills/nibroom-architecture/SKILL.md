@@ -14,6 +14,8 @@ description: Stack constraints, dependency rules, and repo working rules for Nib
 
 **Stack**
 - Flutter 3.50.4 + Stylet + Loro + SQLite + `bonsoir`, one codebase for Windows, macOS, Linux, Android, and iOS/iPadOS.
+- **v0.1 is released on Windows and Android only,** through GitHub Releases (`RELEASE.md`). Keep all five platforms building in CI, and don't add code that rules one out.
+- Build only what spec 3.1 lists for v0.1. What is deferred is under v0.2 in spec 3.4.
 - Pen input: Stylet through our fork, tag `v0.1.4+nibroom.1`. Rules are in `nibroom-pen`.
 - CRDT: Loro 1.21.3 through our fork of `loro_crdt`. Rules are in `nibroom-crdt`.
 - Contributors need Rust (rustup). The Loro library is compiled from source on each developer's machine.
@@ -54,4 +56,5 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 - ADR-007 — Persistence — SQLite, numbered updates, two verified snapshots, size limits. Accepted.
 
 ## Open questions
+- Packages to choose for v0.1, each with a license check: showing and scanning QR codes, picking files, and building the Windows installer
 - Licenses of transitive dependencies (due before Phase 1)

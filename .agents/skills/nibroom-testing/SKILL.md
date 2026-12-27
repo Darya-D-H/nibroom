@@ -133,6 +133,7 @@ The position check is in `spike/pen/lib/fake_pen.dart`: the pen must hover over 
 
 ## Open questions
 - Adversarial damaged updates: updates built with detailed knowledge of Loro's format (v0.2)
+- Windows ↔ Android over a real local network, without internet or mocks: the first item of Phase 1
 - Fault injection (`toxiproxy` or `tc netem`): set up with the first sync spike
-- Pen test matrix: iPad, Galaxy Tab, Surface, Wacom (Phase 2 exit)
+- Real pen tests for v0.1 (Phase 2 exit): S Pen on a Galaxy Tab S9, and a Surface Pen or Wacom on Windows if available. Every later platform tests its own pen before its release
 - Platform smoke checklist: build, launch, draw, join (with the first Flutter build)

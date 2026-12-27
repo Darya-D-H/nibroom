@@ -135,4 +135,4 @@ Run it after every change to the Flutter version or the Stylet fork.
 ## Open questions
 - Build commands per platform (with the first Flutter project)
 - Two clients syncing a stroke and a sticky note over the network (Phase 0 gate)
-- Pen tests on real hardware (Phase 2 exit)
+- Pen tests on real hardware, for the platforms being released (Phase 2 exit)

@@ -76,7 +76,7 @@ description: Security rules for joining, keys, encryption, and kicking. Apply wh
 - No outbound internet calls in the core product. Discovery is opt-in and passive: no port scans or ARP sweeps.
 
 **Release**
-- The custom cryptographic code (about 180 lines) needs an outside review before any release.
+- The custom cryptographic code (about 180 lines) needs an external review before any public release, and a file on GitHub Releases is public. Not yet secured. Until then, give test builds directly to people we know.
 
 ## Patterns
 ### CPace on the `cryptography` package

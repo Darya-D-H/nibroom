@@ -163,6 +163,10 @@ deleting hides, never removes. See
 [ADR-005](docs/adr/ADR-005-element-model.md).
 
 ### Q6 — MVP scope
+**Answered (2026-12-27):** Windows and Android first, a shorter feature list, and
+"Host this board" in v0.1. See the [design](docs/design/Q6-mvp-scope.md) and spec
+Section 3.1.
+
 - If we had to ship in 3 weeks instead of 8, what would you cut first?
 - What would you refuse to cut?
 - What is the smallest demo that proves the product is worth building?

@@ -17,9 +17,18 @@ Why the stack is accepted for Phase 0:
 - **Latency:** the target is 3 frames + 5 ms, which is 26 ms at 144 Hz. Measured with a simulated pen at 144 Hz: 95% of stroke-starts within 15.1 ms in the clean baseline run, and 15.9 ms with 500 strokes on the board. The worst stroke in the spike's runs took 20.8 ms, and 34.8 ms in a later run beside a full-screen game.
 - **Prediction:** Android and iPad through Stylet (read in the source, not run). None on Windows, macOS, or Linux.
 
-**Phase 2 exit requires real-hardware pen verification on target platforms (Windows Surface Pen, Android S Pen, iPad Apple Pencil, Wacom on macOS/Linux). Phase 0 gate accepts Windows simulated pen.** It must cover pressure, 60 and 120 Hz screens, Bluetooth delay, and palm rejection. Nothing has run outside Windows, and we have never compiled the two iPad fixes.
+**Phase 2 exit requires real-hardware pen verification on the platforms being released. Phase 0 gate accepts Windows simulated pen.** (Amended 2026-12-27; it first named all five platforms.)
+- **v0.1:** Windows (Surface Pen if available, Wacom if available) and Android (S Pen).
+- **Each later platform** tests its own pen before its release: Apple Pencil on iPad, Wacom on macOS and Linux.
+- **If a platform's pen isn't available,** say so in the release notes. Available today: a Galaxy Tab S9 with S Pen. No pen for Windows is confirmed yet, so its test may be deferred.
+
+The verification must cover pressure, 60 and 120 Hz screens, Bluetooth delay, and palm rejection. Nothing has run outside Windows, and we have never compiled the two iPad fixes.
 
 Details: [Q2 and Q8 design](../design/Q2-Q8-pen.md).
+
+### Platforms and distribution (2026-12-27)
+- **v0.1 is released on Windows and Android.** The stack still covers all five platforms, and CI builds them all. Reasons: [Q6](../design/Q6-mvp-scope.md).
+- **Through GitHub Releases,** with an MSI or EXE for Windows and an APK for Android. No store before v0.2. Details: [RELEASE.md](../../RELEASE.md).
 
 ## Consequences
 

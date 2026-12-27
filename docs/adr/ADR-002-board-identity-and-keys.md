@@ -50,7 +50,7 @@ The message flow, state diagrams, and failure modes are in the [Q7 design](../de
 - `.nibroom` must store CRDT state, because rebuilding a board from JSON under the same `boardId` duplicates its elements on merge. A JSON import therefore gets a new `boardId`.
 
 **Risks**
-- **Custom cryptography:** the 180 lines need an outside review before any release.
+- **Custom cryptography:** about 180 lines are our own. **Public release requires external cryptographic review. Not yet secured.** Testing with people we know can start before that (decided 2026-12-27).
 - **Timing leaks:** Dart doesn't guarantee constant-time execution. The code avoids branching on secrets, but that is not a proof.
 - **PIN interception:** PIN-only joins are vulnerable to an active attacker on the network who can see the PIN on the host's screen. Accepted for the MVP: `SECURITY.md` says so, and the host screen shows the QR code first.
 - **Platforms:** the spike ran only on Windows, over loopback. Phones and real Wi-Fi are untested.

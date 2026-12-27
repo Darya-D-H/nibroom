@@ -5,7 +5,7 @@
 | Document version | 1.0 |
 | Status | Approved for implementation |
 | Audience | Engineering, design, QA, AI coding agents |
-| Platforms | Windows, macOS, Linux, Android, iOS/iPadOS |
+| Platforms | Windows, macOS, Linux, Android, iOS/iPadOS. v0.1 is released on Windows and Android (Section 3.1) |
 | Primary stack | Flutter + Stylet + Loro + SQLite |
 | Tagline | No internet. No accounts. No cloud. Open the app, start a board, everyone on the same Wi-Fi joins with a PIN — and pen input feels native on every device. |
 
@@ -27,7 +27,7 @@
 - **Genuinely LAN-native**: presence + proximity is a social layer cloud whiteboards can't replicate.
 - **Offline-first is a feature**, not a limitation — classrooms, workshops, and secure offices care.
 - **Loro does the hard part** (convergence, reconnect, undo) so effort goes into UX, discovery, and desktop polish.
-- **Clear MVP**: one host, one canvas, PIN join, save/export. Minimal loopback demo in ~1 week; MVP in 8–12 weeks.
+- **Clear MVP**: Windows and Android, one canvas, QR code or PIN join, save/export, and any member can take over hosting. Minimal loopback demo in ~1 week; MVP in 8–12 weeks.
 
 ---
 
@@ -37,7 +37,7 @@
 
 | # | Requirement | Priority |
 |---|---|---|
-| R1 | Windows, macOS, Linux, Android, iOS/iPadOS | Must |
+| R1 | Windows, macOS, Linux, Android, iOS/iPadOS. v0.1 is released on Windows and Android; the others follow one at a time | Must |
 | R2 | Pressure, tilt, hover, barrel rotation, and an eraser control (physical eraser end where the pen has one — Surface Pen, Wacom — otherwise UI button + pen gesture) | Must |
 | R3 | Apple Pencil double-tap/squeeze, S-Pen side button | Should |
 | R4 | Palm rejection / pen-only mode | Must |
@@ -144,6 +144,8 @@ LoroDoc commit (elements map)
 
 ### 3.1 MVP — v0.1 (must ship to validate the idea)
 
+Scope decided on 2026-12-27; reasons in `docs/design/Q6-mvp-scope.md`. What is deferred is listed under v0.2 in Section 3.4.
+
 **Session & discovery**
 - Start session (host) with a board title.
 - mDNS advertisement (`_nibroom._tcp.local`) with TXT records: protocol version, `boardId`, `sessionId`, title, host name, player count.
@@ -162,37 +164,36 @@ LoroDoc commit (elements map)
 **Canvas core**
 - Infinite canvas with pan/zoom (mouse wheel, trackpad pinch, two-finger touch).
 - Freehand pen with **pressure-sensitive width**.
-- **Tilt** input (tilt-sensitive shading, on pens that report it).
+- **Tilt** is stored with each stroke, on pens that report it. Tilt-sensitive shading comes in v0.2.
 - Eraser (stroke eraser; pixel eraser is v0.2).
 - **Eraser end** support, on pens that have one.
 - **Palm rejection** and pen-only mode.
-- Shapes: rectangle, ellipse, line, arrow, diamond, triangle.
+- Shapes: rectangle, ellipse, line, arrow.
 - Text boxes (plain text).
 - Sticky notes with **collaborative text** (`LoroText`).
-- Selection: single click, marquee, lasso.
-- Move, resize, rotate.
+- Selection: single click, marquee.
+- Move, resize.
 - Z-order (bring forward/back).
 - **Element model** (ADR-005): a `LoroMap` from id to one `LoroMap` per element, plus a `LoroMovableList` of ids for the z-order. No author or timestamps in v0.1. The `image` type is in the schema only; drawing images comes in v0.2.
 - **Tombstone delete:** deleting hides an element and never removes it. Delete wins over edits made at the same time.
 - Undo/redo **per user** (Loro's `UndoManager`, which records only local edits). Undoing a delete brings the element back, with edits others made meanwhile.
-- Grid + snap-to-grid (toggle).
+- Grid (toggle).
 
 **Collaboration**
-- Presence sidebar: avatars, names, colors, idle/active/drawing state.
+- **Basic presence:** a list of who is here, with a name and a color per person.
+- Everyone's pen starts in their own color, which shows who drew what. It isn't proof: anyone can pick another color, and elements store no author in v0.1 (ADR-005).
 - Live cursors with name labels.
 - In-progress strokes and drags as **ephemeral state** (`EphemeralStore`, not the board document).
-- Selection highlights per user.
 - Auto-save to SQLite update log + periodic snapshot.
 - Reconnect after brief drop with version-vector handshake.
 
 **Export**
 - PNG (current viewport).
-- SVG (full board).
-- JSON (board data).
 - `.nibroom` file (reopenable, re-hostable).
 
 **Platform**
-- Windows, macOS, Linux, Android, iOS/iPadOS builds from one codebase.
+- Released on Windows and Android, through GitHub Releases (`RELEASE.md`).
+- One codebase. CI builds all five platforms, so problems on the others show up early.
 - Responsive UI: desktop toolbar + mobile bottom bar.
 - Touch gestures: two-finger pan, pinch zoom, long-press context.
 
@@ -248,6 +249,8 @@ LoroDoc commit (elements map)
 ### 3.4 Collaboration Features (beyond MVP)
 
 **v0.2**
+- Deferred from v0.1: diamond and triangle, lasso selection, rotating, snap-to-grid, tilt shading, SVG and JSON export, and avatars, status, and selection highlights of others.
+- More platforms, one at a time. Each passes its own pen test first.
 - Read-only viewer role.
 - Host moderation: kick, lock board, mute chat.
 - Comments / annotations on elements.
@@ -257,7 +260,6 @@ LoroDoc commit (elements map)
 - Full `.nibroom` file format with embedded assets.
 
 **v0.3**
-- **Host migration** — any member can take over hosting with one tap (ADR-003).
 - **WebRTC mesh transport** alongside relay — no central point.
 - Multiple boards per session (tabs).
 - Follow mode / viewport sync.
@@ -306,8 +308,8 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 - **"Save a copy"** contains only what is visible: no history and no deleted elements. It gets a new `boardId` and a new board key, so everyone must join it again. It must be easy to find, not hidden in settings.
 - **Images (v0.2):** files named by SHA-256, stored once per device, and downloaded when the element appears.
 - The board key lives in the app's private database, never in a `.nibroom` file (ADR-002).
-- Export formats: PNG, SVG, JSON, `.nibroom` (zip of `boardId`, Loro document state, and assets).
-- Import: `.nibroom`, JSON, PNG/SVG as image. A JSON import gets a new `boardId`; otherwise, merging would duplicate its elements.
+- Export formats: PNG and `.nibroom` in v0.1; SVG and JSON in v0.2. `.nibroom` is a zip of `boardId`, Loro document state, and assets.
+- Import: `.nibroom` in v0.1; JSON, and PNG/SVG as images, in v0.2. A JSON import gets a new `boardId`; otherwise, merging would duplicate its elements.
 - Optional version history from update log (v0.3).
 
 ### 3.7 Performance & Scalability
@@ -336,13 +338,13 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 
 | Phase | Goal | Key deliverables | Gate |
 |---|---|---|---|
-| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on Windows with a simulated pen; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; CRDT library decided (done: Loro, ADR-004). Windows simulated pen spike passes (done); real-hardware verification on target platforms is a Phase 2 exit requirement (ADR-001) |
-| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; Loro sync; CI for the `loro_crdt` fork on five platforms | Automated test: host + 2 clients converge after random edits |
-| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Manual pen test on iPad, Galaxy Tab, Surface, Wacom; real-hardware pen verification on the target platforms, including pressure, Bluetooth delay, and palm rejection (exit requirement, ADR-001). Latency: 95% of stroke-starts show their first ink within 3 frames + 5 ms of pen-down (30 ms at 120 Hz, 55 ms at 60 Hz), over at least 200 stroke-starts on the device's own screen |
+| **0. Discovery** (1 week) | Validate stack assumptions | ADR-001 stack decision; pen-input spike on Windows with a simulated pen; mDNS/WS/CRDT loopback proof | Spike demo: two windows sync a stroke and a sticky note; CRDT library decided (done: Loro, ADR-004). Windows simulated pen spike passes (done); real-hardware verification on the platforms being released is a Phase 2 exit requirement (ADR-001) |
+| **1. Foundation** (1–2 weeks) | Project skeleton, CI, core sync | Flutter monorepo; CI matrix; discovery + pairing + WS relay; Loro sync; CI for the `loro_crdt` fork on five platforms. **First item:** a real Windows ↔ Android test on a local network without internet, with no mocks | Automated test: host + 2 clients converge after random edits |
+| **2. Canvas & pen** (2–3 weeks) | Drawing core with stylus fidelity | `CustomPaint` canvas; Stylet integration; pressure/tilt/palm rejection; shapes, text, sticky notes | Real-hardware pen verification on the platforms being released, including pressure, Bluetooth delay, and palm rejection (exit requirement, ADR-001). For v0.1: Windows (Surface Pen or Wacom, if available) and Android (S Pen). Say so openly if a platform's pen isn't available. Each later platform tests its own pen before its release. Latency: 95% of stroke-starts show their first ink within 3 frames + 5 ms of pen-down (30 ms at 120 Hz, 55 ms at 60 Hz), over at least 200 stroke-starts on the device's own screen |
 | **3. Collaboration** (2 weeks) | Multi-user presence and persistence | Ephemeral presence; cursors; undo/redo; SQLite persistence; reconnect | Fault-injection test: partition + heal → identical final state |
-| **4. Platform hardening** (2 weeks) | All 5 platforms build and behave | Installers; firewall/mDNS UX; responsive layouts; keyboard shortcuts; share sheet | Platform matrix smoke test on real devices |
-| **5. Polish & release** (1–2 weeks) | Export, accessibility | PNG/SVG/JSON; `.nibroom`; accessibility audit; contribution docs (Section 5) | Release candidate; user testing with 3–5 people on real LAN |
-| **6. Scale** (ongoing) | Resilience and performance | Host migration; WebRTC mesh; benchmarks | 10k-element board at 60 FPS; host migration under load |
+| **4. Platform hardening** (2 weeks) | Windows and Android behave; all 5 platforms build | Installers; firewall/mDNS UX; responsive layouts; keyboard shortcuts; share sheet | Platform matrix smoke test on real devices |
+| **5. Polish & release** (1–2 weeks) | Export, accessibility | PNG; `.nibroom`; accessibility audit; contribution docs (Section 5) | Release candidate; user testing with 3–5 people on real LAN |
+| **6. Scale** (ongoing) | Resilience and performance | WebRTC mesh; benchmarks | 10k-element board at 60 FPS; host migration under load |
 
 ### 4.2 Artifacts to Maintain
 
@@ -366,7 +368,7 @@ Decided in ADR-007; details in `docs/design/Q10-persistence.md`.
 
 ### 4.4 CI/CD
 
-- GitHub Actions matrix: Windows, macOS, Ubuntu, Android, iOS (macOS runner).
+- GitHub Actions matrix: Windows, macOS, Ubuntu, Android, iOS (macOS runner). All five build; v0.1 releases only Windows and Android.
 - Lint + format + unit + property tests on every PR.
 - Platform builds on `main`; signed installers on tag.
 - Public-repo rules for secrets, PR triggers, and signing: Section 5.

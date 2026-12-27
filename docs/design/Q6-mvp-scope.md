@@ -1,6 +1,6 @@
 # Q6: MVP scope
 
-**Status:** Draft. A recommendation, waiting for a decision. The spec is unchanged.
+**Status:** Accepted on 2026-12-27, see [F](#f-decisions). The spec is updated.
 **Covers:** spec §3.1, §3.4, §4.1, and the platforms in R1.
 
 Everything here is judgment, based on what the spikes proved and what they didn't. I haven't estimated how long the scope takes.
@@ -27,7 +27,7 @@ The spec wants all five at once. Our proof so far covers **one**: every spike ra
 | macOS, Linux | After that | Less useful with a pen: most Macs and Linux computers have no pen screen, so it takes a separate tablet |
 
 - **All five keep building in CI**, as ADR-004 already requires for our Loro fork. "Later" means not tested by hand and not released, so problems still show up early.
-- **If you have an iPad and a Mac but no Android tablet, swap iPad and Android.** The reasoning is the same: one desktop platform and one pen tablet platform.
+- **The devices for it exist:** a Windows laptop, and a Galaxy Tab S9 with S Pen.
 - **Android is changing its rules.** Apps installed outside the Play Store must come from a verified developer. That was due to start in four countries in September 2026, and Google [says](https://android-developers.googleblog.com/2026/03/android-developer-verification-rolling-out-to-all-developers.html) the rest follow from 2027. Testing on our own devices still works. Registering is something you would have to do before others can install it easily.
 
 ## B. What we refuse to cut
@@ -86,19 +86,24 @@ The Phase 0 demo (two windows sync a stroke and a sticky note) shows that the pa
 
 If the last one fails, more features or platforms won't fix it.
 
-## E. What this changes in the plan
+## E. What this changed in the plan
 
-1. **"Host this board" has two dates in the spec.** §3.1 offers it in v0.1, while §3.4 lists it under v0.3 and §4.1 under Phase 6. ADR-003 has decided how it works. It should be v0.1 everywhere.
-2. **The Phase 2 exit needs a smaller list.** It asks for a Surface Pen, S Pen, Apple Pencil, and Wacom on macOS and Linux. With this scope, it should ask for the platforms being released: a real pen on Windows and an S Pen on Android. Each later platform passes its own pen test before its release.
-3. **A real network test moves up.** Nothing has run between two devices yet: no mDNS, phone, camera, or permission dialog. It is due before Phase 1 ends, and I would do it first there, because it is the biggest unknown left.
+1. **"Host this board" has two dates in the spec.** §3.1 offers it in v0.1, while §3.4 lists it under v0.3 and §4.1 under Phase 6. ADR-003 has decided how it works. It is now v0.1 everywhere.
+2. **The Phase 2 exit needs a smaller list.** It asks for a Surface Pen, S Pen, Apple Pencil, and Wacom on macOS and Linux. It now asks for the platforms being released: a real pen on Windows, if one is available, and an S Pen on Android. Each later platform passes its own pen test before its release.
+3. **A real network test moves up.** Nothing has run between two devices yet: no mDNS, phone, camera, or permission dialog. It is now the first item of Phase 1, because it is the biggest unknown left.
 4. **Packages still to choose:** showing and scanning QR codes, and picking files. Each needs a license check first. Google's scanner in `mobile_scanner` isn't open source on Android (see [Q4](Q4-transport-and-discovery.md)).
 5. **A public release waits for the outside review** of our cryptographic code (ADR-002). Nobody has been found for it yet. Testing with people you know doesn't have to wait.
 
 ## F. Decisions
 
-1. **Platforms:** Windows and Android first? This depends on which devices you have.
-2. **The cut list:** numbers 1 to 7 out of v0.1, 8 to 12 in?
-3. **"Host this board" in v0.1,** everywhere in the spec?
-4. **The Phase 2 exit** only for the platforms being released?
+Made on 2026-12-27:
 
-After the decision: the spec (§1, R1, §3.1, §3.4, §4.1), ADR-001, the guide, and the skills that name platforms.
+1. **Windows and Android first.**
+2. **Numbers 1 to 7 of the cut list are deferred, 8 to 12 stay.** PNG export stays on purpose: without it, people can't share a board with someone who doesn't have the app.
+3. **Basic presence stays:** who is here, live cursors, and a color per person. "Who drew what" is shown by color, because everyone's pen starts in their own. Elements store no author in v0.1 (ADR-005), so the color is a hint, not proof.
+4. **"Host this board" is in v0.1.**
+5. **Real pens are tested on the platforms being released.** If a pen isn't available, the release notes say so.
+6. **Phase 1 starts with a real Windows ↔ Android test** on a local network, without internet and without mocks.
+7. **v0.1 is distributed through GitHub Releases.** No store before v0.2. See [RELEASE.md](../../RELEASE.md).
+
+**Skills updated:** `nibroom-architecture`, `nibroom-pen`, `nibroom-testing`, `nibroom-networking`, `nibroom-security`, `verify`.
