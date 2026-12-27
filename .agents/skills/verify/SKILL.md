@@ -130,11 +130,13 @@ flutter build windows --debug -t tool/check.dart
 flutter test
 ```
 
-The one test must pass. It starts the app twice, as two processes with hidden windows. They join with an address, a PIN, and an approval, then each draws a stroke and adds a note. Both boards must be equal, and both strokes must be on both canvases. It doesn't use the mouse, the keyboard, or the screen, so it is safe to run while someone works. Build again after every change in `lib` or `tool`, or in the spikes it uses.
+All 5 tests must pass. Four check the mDNS record. The fifth starts the app twice, as two processes with hidden windows. They join with an address, a PIN, and an approval, then each draws a stroke and adds a note. Both boards must be equal, and both strokes must be on both canvases. It doesn't use the mouse, the keyboard, or the screen, so it is safe to run while someone works. Build again after every change in `lib` or `tool`, or in the spikes it uses.
 
 To try it by hand: `flutter build windows`, then start `build/windows/x64/runner/Release/demo_spike.exe` twice.
 
-It doesn't cover mDNS, a second device, a real pen, or saving.
+The hidden windows listen on this computer only, so Windows doesn't ask about the firewall. Started by hand, the app uses the network, advertises itself with mDNS, and writes `nibroom-demo.log` to the temporary folder.
+
+It doesn't cover two real devices, a real pen, or saving.
 
 ## Anti-patterns
 - Treating the spike as proof that the code is safe to release. It needs an outside review first.

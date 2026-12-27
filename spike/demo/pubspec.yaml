@@ -5,6 +5,7 @@ environment:
   sdk: ^3.13.0
   flutter: ">=3.50.4"
 dependencies:
+  bonsoir: 7.1.6
   flutter:
     sdk: flutter
   loro_crdt:
