@@ -55,7 +55,7 @@ Read from each project's LICENSE file or registry entry on 2026-12-25. Transitiv
 | Dependency | License | OK for Apache-2.0 |
 |---|---|---|
 | Flutter 3.50.4, with `flutter_test` | BSD-3-Clause | Yes |
-| Stylet, our fork `v0.1.4+nibroom.1` | MIT, same as the original. The 24 hosted packages in the pen spike's lock file, checked 2026-12-26, are BSD-3 or Apache-2.0. On Android it adds `androidx.input:input-motionprediction` (Apache-2.0, read from its published package description) | Yes; keep the license text when redistributing |
+| Stylet, our fork `v0.1.4+nibroom.1` | MIT, same as the original. The 24 hosted packages in the pen spike's lock file, checked 2026-12-26, are BSD-3 or Apache-2.0. On Android it adds `androidx.input:input-motionprediction` (Apache-2.0, and so are the 16 packages it brings along, read from their published descriptions on 2026-12-28) | Yes; keep the license text when redistributing |
 | Loro, `loro_crdt` | MIT; contains MPL-2.0 libraries (`imbl`, `imbl-sized-chunks` in Loro 1.21.3) | Yes, with conditions; see `NOTICE` and ADR-004 |
 | `bonsoir` 7.1.6 | MIT. On Linux it adds `dbus` 0.8.1 (**MPL-2.0**) | Yes, with conditions on Linux, see below |
 | `sqflite` | BSD-2-Clause | Yes |
@@ -78,7 +78,7 @@ Checked on 2026-12-27 for the packages above plus `material_ui`, resolved togeth
 
 **The app's license list is incomplete by default.** Flutter collects only each package's `LICENSE` file. In the built demo, the license texts of the Rust libraries are missing, including the MPL-2.0 text. `archive` has a second file, `LICENSE-other.md`, that would be missed the same way. The app must add both files itself (`LicenseRegistry`).
 
-**Not checked:** libraries that a Linux system provides, the AndroidX packages behind `input-motionprediction`, and packages not chosen yet. Check again whenever a lock file changes.
+**Not checked:** libraries that a Linux system provides, and packages not chosen yet. A real Android build may pick newer versions of the AndroidX packages, so check the first APK again. Check again whenever a lock file changes.
 
 ### Setup
 On Windows, install the Dart SDK with `winget install --id Google.DartSDK -e --source winget`. The ID `DartSDK.Dart` does not exist. winget covers Windows only; CI on Linux or macOS needs its own install step.
