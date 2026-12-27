@@ -23,7 +23,9 @@ description: Stack constraints, dependency rules, and repo working rules for Nib
 - No UDP broadcast on iOS; use Bonjour there.
 - Don't use Flutter 3.50.0–3.50.2 (Linux/Wayland stylus latency).
 - No outbound internet calls in the core product.
-- Every new dependency needs an ADR and a verified license compatible with Apache-2.0.
+- Every new dependency needs an ADR and a verified license compatible with Apache-2.0. Check what it brings along too, whenever a lock file changes (ADR-001).
+- The app must add the fork's `THIRD_PARTY_NOTICES.md` and `archive`'s `LICENSE-other.md` to its license page. Flutter doesn't collect them.
+- Before a Linux release, add `dbus` (MPL-2.0, through `bonsoir`) to `NOTICE`. Never modify it.
 
 **Working in this repo**
 - No agent attribution in commit messages, PR titles or bodies, or code comments: no agent co-author trailers, no "Generated with" lines.
@@ -58,4 +60,3 @@ Check that it supports all five platforms, read its LICENSE file, record both in
 ## Open questions
 - `material_ui`: Flutter 3.50 deprecates its built-in Material library in favor of this package. The demo still uses the built-in one. Decide in Phase 1, with an ADR
 - Packages to choose for v0.1, each with a license check: showing and scanning QR codes, picking files, and building the Windows installer
-- Licenses of transitive dependencies (due before Phase 1)

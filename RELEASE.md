@@ -10,7 +10,7 @@ Nothing has been released yet. This is the plan for v0.1.
 
 - [ ] **External review of our cryptographic code.** Not yet secured. A file on the Releases page is public, so this comes first ([ADR-002](docs/adr/ADR-002-board-identity-and-keys.md)). Until then, give test builds directly to people you know.
 - [ ] Pen test on real hardware for Windows and Android. If one wasn't possible, say so in the release notes ([ADR-001](docs/adr/ADR-001-stack.md#pen-input)).
-- [ ] License texts of all dependencies are included ([NOTICE](NOTICE)).
+- [ ] License texts of all dependencies are included ([NOTICE](NOTICE)). Flutter's own list misses the Rust libraries and part of `archive`, so the app must add them ([ADR-001](docs/adr/ADR-001-stack.md#transitive-dependencies)).
 - [ ] [SECURITY.md](SECURITY.md) names the supported versions and response times.
 - [ ] Every file is built by CI from a tag, with checksums and a signed record of where it was built.
 

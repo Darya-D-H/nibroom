@@ -50,20 +50,35 @@ Details: [Q2 and Q8 design](../design/Q2-Q8-pen.md).
 - Stylet and `loro_crdt` are young, single-maintainer packages (spec Section 2.6).
 
 ### Dependency licenses
-Read from each project's LICENSE file or registry entry on 2026-12-25. Transitive dependencies are checked only where a row says so; the rest is due before Phase 1.
+Read from each project's LICENSE file or registry entry on 2026-12-25. Transitive dependencies were checked on 2026-12-27, see [below](#transitive-dependencies).
 
 | Dependency | License | OK for Apache-2.0 |
 |---|---|---|
 | Flutter 3.50.4, with `flutter_test` | BSD-3-Clause | Yes |
-| Stylet, our fork `v0.1.4+nibroom.1` | MIT, same as the original. The 24 hosted packages in the pen spike's lock file, checked 2026-12-26, are BSD-3 or Apache-2.0. On Android it adds `androidx.input:input-motionprediction` (Apache-2.0 by AndroidX's general license; not checked in the package) | Yes; keep the license text when redistributing |
+| Stylet, our fork `v0.1.4+nibroom.1` | MIT, same as the original. The 24 hosted packages in the pen spike's lock file, checked 2026-12-26, are BSD-3 or Apache-2.0. On Android it adds `androidx.input:input-motionprediction` (Apache-2.0, read from its published package description) | Yes; keep the license text when redistributing |
 | Loro, `loro_crdt` | MIT; contains MPL-2.0 libraries (`imbl`, `imbl-sized-chunks` in Loro 1.21.3) | Yes, with conditions; see `NOTICE` and ADR-004 |
-| `bonsoir` | MIT | Yes |
+| `bonsoir` 7.1.6 | MIT. On Linux it adds `dbus` 0.8.1 (**MPL-2.0**) | Yes, with conditions on Linux, see below |
 | `sqflite` | BSD-2-Clause | Yes |
 | `sqflite_common_ffi` 2.4.8 | BSD-2-Clause. Its 23 transitive packages, checked 2026-12-26, are BSD-2, BSD-3, or MIT. One of them, `sqlite3`, downloads a prebuilt SQLite (public domain) from GitHub during the build and checks its SHA-256 | Yes |
 | `archive` 4.8.0 (`.nibroom` files, ADR-007) | MIT, with parts under BSD-3-Clause and MIT (`LICENSE-other.md`). Adds `posix` (MIT) | Yes; keep both license files when redistributing |
 | `cryptography` | Apache-2.0 | Yes; keep its license text when redistributing |
 | `web_socket_channel` | BSD-3-Clause | Yes |
 | `test` (development only) | BSD-3-Clause | Yes; not shipped in the app |
+
+### Transitive dependencies
+Checked on 2026-12-27 for the packages above plus `material_ui`, resolved together for all platforms. **No license blocks us.** Every Dart package's license file was read by a script that recognizes the standard texts, and unusual results were read by hand. For Rust, the script used the license each library declares.
+
+| Part | Result |
+|---|---|
+| Dart packages | MIT, BSD-2, BSD-3, or Apache-2.0. One exception: `dbus` |
+| `dbus` 0.8.1 | **MPL-2.0.** Only `bonsoir` on Linux needs it, so v0.1 on Windows and Android shouldn't contain it. Same conditions as for Loro's MPL libraries: don't modify it, and list it in `NOTICE` with its license and source before the first Linux release |
+| Rust libraries on Windows and Android (86 and 85, without build tools) | All are in the fork's `THIRD_PARTY_NOTICES.md`. Permissive, except the two known MPL-2.0 libraries |
+| Flutter engine | Its license file names no GPL or LGPL component |
+| `material_ui` 1.14.0 | BSD-3-Clause. Checked in advance; not a decision to use it |
+
+**The app's license list is incomplete by default.** Flutter collects only each package's `LICENSE` file. In the built demo, the license texts of the Rust libraries are missing, including the MPL-2.0 text. `archive` has a second file, `LICENSE-other.md`, that would be missed the same way. The app must add both files itself (`LicenseRegistry`).
+
+**Not checked:** libraries that a Linux system provides, the AndroidX packages behind `input-motionprediction`, and packages not chosen yet. Check again whenever a lock file changes.
 
 ### Setup
 On Windows, install the Dart SDK with `winget install --id Google.DartSDK -e --source winget`. The ID `DartSDK.Dart` does not exist. winget covers Windows only; CI on Linux or macOS needs its own install step.
